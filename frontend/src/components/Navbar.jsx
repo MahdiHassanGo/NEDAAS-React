@@ -97,6 +97,7 @@ export default function Navbar() {
     <img
       src="/Images/logo.png"
       alt="NEDAAS Logo"
+      decoding="async"
       className="h-10 w-auto object-contain sm:h-12 lg:h-16 drop-shadow-sm"
     />
   </Link>

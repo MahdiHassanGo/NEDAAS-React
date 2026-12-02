@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
 import { loginWithFirebaseToken, getCurrentUser } from "../api/authApi";
@@ -13,7 +21,7 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(null);
   const inflightLoginRef = useRef({ uid: null, promise: null });
 
-  const performBackendLogin = async (user) => {
+  const performBackendLogin = useCallback(async (user) => {
     if (inflightLoginRef.current.uid === user.uid && inflightLoginRef.current.promise) {
       return inflightLoginRef.current.promise;
     }
@@ -52,7 +60,7 @@ export function AuthProvider({ children }) {
 
     inflightLoginRef.current = { uid: user.uid, promise };
     return promise;
-  };
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -75,18 +83,18 @@ export function AuthProvider({ children }) {
     });
 
     return () => unsub();
-  }, []);
+  }, [performBackendLogin]);
 
-  const loginWithGoogle = async () => {
+  const loginWithGoogle = useCallback(async () => {
     setAuthError(null);
 
     const result = await signInWithPopup(auth, googleProvider);
     const user = result.user;
     setFirebaseUser(user);
     await performBackendLogin(user);
-  };
+  }, [performBackendLogin]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await signOut(auth);
     } finally {
@@ -95,18 +103,21 @@ export function AuthProvider({ children }) {
       setRole(null);
       setAuthError(null);
     }
-  };
+  }, []);
 
-  const value = {
-    firebaseUser,
-    backendUser,
-    role,
-    loading,
-    authError,
-    loginWithGoogle,
-    logout,
-    isAdmin: role === "admin",
-  };
+  const value = useMemo(
+    () => ({
+      firebaseUser,
+      backendUser,
+      role,
+      loading,
+      authError,
+      loginWithGoogle,
+      logout,
+      isAdmin: role === "admin",
+    }),
+    [firebaseUser, backendUser, role, loading, authError, loginWithGoogle, logout]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
