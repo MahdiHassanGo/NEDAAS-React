@@ -14,6 +14,7 @@ import {
   updateMyAuthor, // (not used yet, but imported if needed later)
 } from "../../api/teamApi";
 import { createPublicationAsLead } from "../../api/publicationApi";
+import { safeUrl } from "../../utils/safeUrl";
 
 const STATUS_OPTIONS = ["submitted", "accepted", "presented", "published"];
 
@@ -389,6 +390,7 @@ export default function LeadDashboard() {
       await createConference(idToken, confForm);
       setConfMessage("Conference created successfully.");
       setConfForm({
+        name: "",
         title: "",
         date: "",
         link: "",
@@ -1424,9 +1426,9 @@ export default function LeadDashboard() {
                             </span>
                           </div>
 
-                          {conf.link && (
+                          {safeUrl(conf.link) && (
                             <a
-                              href={conf.link}
+                              href={safeUrl(conf.link)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-[11px] text-accentTeal hover:underline"
@@ -1455,7 +1457,7 @@ export default function LeadDashboard() {
                           </div>
 
                           <div className="flex gap-2 justify-end mt-1">
-                            {conf.status === "published" && !conf.paper && (
+                            {conf.status === "published" && !conf.paper?.title && (
                               <button
                                 type="button"
                                 onClick={() => setPublishingConfId(conf._id)}
@@ -1464,7 +1466,7 @@ export default function LeadDashboard() {
                                 Submit as Publication
                               </button>
                             )}
-                            {conf.status === "published" && conf.paper && (
+                            {conf.status === "published" && conf.paper?.title && (
                               <span className="px-3 py-1 rounded-full bg-green-50 text-green-700 text-[11px] border border-green-200">
                                 Published ✓
                               </span>

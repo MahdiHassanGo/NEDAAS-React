@@ -46,7 +46,7 @@ const conferenceSchema = new mongoose.Schema(
       meta: { type: String }, // Category/meta tag
       tag: { type: String }, // Research area tag
       link: { type: String }, // Link to published paper/DOI
-      linkLabel: { type: String, default: "View article" },
+      linkLabel: { type: String },
     },
   },
   { timestamps: true }

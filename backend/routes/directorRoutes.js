@@ -1,21 +1,17 @@
 // backend/routes/directorRoutes.js
 import express from "express";
-import mongoose from "mongoose";
 import {
   verifyFirebaseToken,
   requireDirector,
 } from "../middleware/authMiddleware.js";
 import DirectorCalendarEvent from "../models/DirectorCalendarEvent.js";
 import Conference from "../models/Conference.js";
+import Author from "../models/Author.js";
+import { isValidObjectId, asString } from "../utils/validators.js";
 
 const router = express.Router();
 
 router.use(verifyFirebaseToken);
-
-// ---------- HELPER ----------
-function isValidObjectId(id) {
-  return mongoose.Types.ObjectId.isValid(id);
-}
 
 const VALID_CALENDAR_STATUSES = [
   "submitted",
@@ -39,6 +35,22 @@ router.get("/conferences", requireDirector, async (req, res) => {
   } catch (err) {
     console.error("Director get conferences error:", err.message);
     res.status(500).json({ message: "Failed to load conferences" });
+  }
+});
+
+/**
+ * GET /api/director/authors
+ * Read-only authors overview for Director (and Admin)
+ */
+router.get("/authors", requireDirector, async (req, res) => {
+  try {
+    const authors = await Author.find()
+      .populate("lead", "displayName email")
+      .sort({ name: 1 });
+    res.json(authors);
+  } catch (err) {
+    console.error("Director get authors error:", err.message);
+    res.status(500).json({ message: "Failed to load authors" });
   }
 });
 
@@ -71,23 +83,28 @@ router.get("/calendar", requireDirector, async (req, res) => {
  */
 router.post("/calendar", requireDirector, async (req, res) => {
   const { title, date, status, note } = req.body;
+  const cleanTitle = asString(title, 200);
 
-  if (!title || typeof title !== "string" || !title.trim()) {
+  if (!cleanTitle) {
     return res.status(400).json({ message: "Title is required" });
   }
-  if (!date) {
-    return res.status(400).json({ message: "Date is required" });
+  const parsedDate = date ? new Date(date) : null;
+  if (!parsedDate || Number.isNaN(parsedDate.getTime())) {
+    return res.status(400).json({ message: "Valid date is required" });
   }
   if (status && !VALID_CALENDAR_STATUSES.includes(status)) {
     return res.status(400).json({ message: "Invalid status value" });
   }
+  if (note !== undefined && typeof note !== "string") {
+    return res.status(400).json({ message: "Note must be a string" });
+  }
 
   try {
     const event = await DirectorCalendarEvent.create({
-      title: title.trim().slice(0, 200),
-      date,
+      title: cleanTitle,
+      date: parsedDate,
       status: status || "submitted",
-      note: note ? String(note).slice(0, 1000) : "",
+      note: note ? note.trim().slice(0, 1000) : "",
       createdBy: req.user._id,
     });
     res.status(201).json(event);
@@ -108,18 +125,31 @@ router.put("/calendar/:id", requireDirector, async (req, res) => {
 
   const { title, date, status, note } = req.body;
 
-  if (status && !VALID_CALENDAR_STATUSES.includes(status)) {
+  if (title !== undefined && !asString(title, 200)) {
+    return res.status(400).json({ message: "Title must be a non-empty string" });
+  }
+  let parsedDate;
+  if (date !== undefined) {
+    parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ message: "Invalid date format" });
+    }
+  }
+  if (status !== undefined && !VALID_CALENDAR_STATUSES.includes(status)) {
     return res.status(400).json({ message: "Invalid status value" });
+  }
+  if (note !== undefined && typeof note !== "string") {
+    return res.status(400).json({ message: "Note must be a string" });
   }
 
   try {
     const event = await DirectorCalendarEvent.findByIdAndUpdate(
       id,
       {
-        ...(title !== undefined && { title: String(title).trim().slice(0, 200) }),
-        ...(date !== undefined && { date }),
+        ...(title !== undefined && { title: title.trim().slice(0, 200) }),
+        ...(parsedDate !== undefined && { date: parsedDate }),
         ...(status !== undefined && { status }),
-        ...(note !== undefined && { note: String(note).slice(0, 1000) }),
+        ...(note !== undefined && { note: note.trim().slice(0, 1000) }),
       },
       { new: true, runValidators: true }
     );

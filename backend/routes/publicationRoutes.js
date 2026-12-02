@@ -1,6 +1,7 @@
 // backend/routes/publicationRoutes.js
 import express from "express";
 import Publication from "../models/Publication.js";
+import { isValidObjectId } from "../utils/validators.js";
 
 const router = express.Router();
 
@@ -21,6 +22,10 @@ router.get("/", async (req, res) => {
 // GET /api/publications/:id
 // Public route – get detailed view of an approved publication by ID
 router.get("/:id", async (req, res) => {
+  if (!isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: "Invalid publication ID format" });
+  }
+
   try {
     const pub = await Publication.findOne({ _id: req.params.id, status: "approved" })
       .select("-createdBy"); // don't expose internal author references to public
@@ -30,9 +35,6 @@ router.get("/:id", async (req, res) => {
     res.json(pub);
   } catch (err) {
     console.error("Get publication details error:", err.message);
-    if (err.name === "CastError") {
-      return res.status(400).json({ message: "Invalid publication ID format" });
-    }
     res.status(500).json({ message: "Failed to fetch publication details" });
   }
 });

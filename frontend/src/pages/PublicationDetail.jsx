@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { getPublicationByIdPublic } from "../api/adminApi";
+import { safeUrl } from "../utils/safeUrl";
 
 function ArrowLeftIcon({ className = "h-4 w-4" }) {
   return (
@@ -99,11 +100,12 @@ function renderAuthors(authorsStr) {
 
   return parsed.map((author, index) => {
     const isLast = index === parsed.length - 1;
+    const href = safeUrl(author.scholarLink);
     return (
       <span key={index}>
-        {author.scholarLink ? (
+        {href ? (
           <a
-            href={author.scholarLink}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline hover:text-midTeal text-gray-700 font-semibold cursor-pointer transition-colors"
@@ -288,7 +290,7 @@ export default function PublicationDetail() {
                 Publication Links
               </h3>
 
-              {pub.link && (
+              {safeUrl(pub.link) && (
                 <div className="space-y-4">
                   <div>
                     <span className="text-[10px] font-bold text-gray-400 uppercase">DOI / Document URL</span>
@@ -312,7 +314,7 @@ export default function PublicationDetail() {
                   </div>
 
                   <a
-                    href={pub.link}
+                    href={safeUrl(pub.link)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-midTeal to-accentTeal py-3 px-4 text-sm font-black text-white shadow-md hover:scale-[1.01] hover:shadow-lg transition-all"

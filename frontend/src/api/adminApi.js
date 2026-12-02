@@ -1,35 +1,4 @@
-// ...existing code...
-// const API_BASE_URL = "http://localhost:5000"; // old
-const API_BASE = "https://nedaas-backend.vercel.app" ||"nedaas-backend-bm9q20bks-mahdi-hassan-noor-asifs-projects.vercel.app";
-
-// Helper to call backend with Firebase ID token
-async function authFetch(path, options = {}, idToken) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-      ...(idToken
-        ? {
-            Authorization: `Bearer ${idToken}`,
-          }
-        : {}),
-    },
-  });
-
-  if (!res.ok) {
-    let message = `Request failed with status ${res.status}`;
-    try {
-      const errorData = await res.json();
-      message = errorData.message || message;
-    } catch {
-      // ignore JSON parse error
-    }
-    throw new Error(message);
-  }
-
-  return res.json();
-}
+import { apiFetch as authFetch } from "./client";
 
 // ---------- USERS ----------
 export function getAllUsers(idToken) {
@@ -110,42 +79,12 @@ export function updatePublication(idToken, pubId, data) {
 }
 
 // ---------- PUBLICATIONS (Public, no auth) ----------
-export async function getPublicationsPublic() {
-  const res = await fetch(`${API_BASE}/api/publications`, {
-    method: "GET",
-  });
-
-  if (!res.ok) {
-    let message = `Request failed with status ${res.status}`;
-    try {
-      const errorData = await res.json();
-      message = errorData.message || message;
-    } catch {
-      // ignore
-    }
-    throw new Error(message);
-  }
-
-  return res.json();
+export function getPublicationsPublic() {
+  return authFetch("/api/publications", { method: "GET" });
 }
 
-export async function getPublicationByIdPublic(pubId) {
-  const res = await fetch(`${API_BASE}/api/publications/${pubId}`, {
-    method: "GET",
-  });
-
-  if (!res.ok) {
-    let message = `Request failed with status ${res.status}`;
-    try {
-      const errorData = await res.json();
-      message = errorData.message || message;
-    } catch {
-      // ignore
-    }
-    throw new Error(message);
-  }
-
-  return res.json();
+export function getPublicationByIdPublic(pubId) {
+  return authFetch(`/api/publications/${encodeURIComponent(pubId)}`, { method: "GET" });
 }
 
 

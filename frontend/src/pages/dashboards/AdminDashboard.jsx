@@ -1,6 +1,7 @@
 // src/pages/dashboards/AdminDashboard.jsx
 import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { safeUrl } from "../../utils/safeUrl";
 
 import {
   getAllUsers,
@@ -45,11 +46,12 @@ function renderAuthors(authorsStr) {
 
   return parsed.map((author, index) => {
     const isLast = index === parsed.length - 1;
+    const href = safeUrl(author.scholarLink);
     return (
       <span key={index}>
-        {author.scholarLink ? (
+        {href ? (
           <a
-            href={author.scholarLink}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
             className="underline hover:text-midTeal cursor-pointer"
@@ -229,6 +231,7 @@ export default function AdminDashboard() {
   const [authorError, setAuthorError] = useState(null);
 
   // Author edit state
+  const [showAuthorForm, setShowAuthorForm] = useState(false);
   const [editingAuthorId, setEditingAuthorId] = useState(null);
   const [editingAuthorForm, setEditingAuthorForm] = useState({
     name: "",
@@ -333,6 +336,7 @@ export default function AdminDashboard() {
       refreshAllConferences();
     }
     if (activeSection === "manageAuthors") {
+      refreshTeams();
       refreshAllAuthors();
     }
     if (activeSection === "reviewInformation") {
@@ -823,6 +827,11 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleSaveConferenceEdit = async (e, confId) => {
+    if (e) e.preventDefault();
+    await handleSaveConfEdit(confId);
+  };
+
   const handleDeleteConference = async (confId) => {
     if (!firebaseUser) return;
     setConfEditError(null);
@@ -851,6 +860,7 @@ export default function AdminDashboard() {
       await createAuthorByAdmin(idToken, authorForm);
       setAuthorMessage("Author created successfully!");
       setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
+      setShowAuthorForm(false);
       await refreshAllAuthors();
     } catch (err) {
       console.error("Failed to create author:", err);
@@ -873,6 +883,7 @@ export default function AdminDashboard() {
       setAuthorMessage("Author updated successfully!");
       setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
       setEditingAuthorId(null);
+      setShowAuthorForm(false);
       await refreshAllAuthors();
     } catch (err) {
       console.error("Failed to update author:", err);
@@ -1896,7 +1907,7 @@ export default function AdminDashboard() {
                           {conf.name || conf.title}
                         </div>
                         <div className="text-[11px] text-gray-600">
-                          {new Date(conf.date).toLocaleDateString()}
+                          {conf.date ? new Date(conf.date).toLocaleDateString() : "No date"}
                         </div>
                       </div>
                       <div className="flex gap-1">
@@ -1957,9 +1968,9 @@ export default function AdminDashboard() {
                       </span>
                     </div>
 
-                    {conf.link && (
+                    {safeUrl(conf.link) && (
                       <a
-                        href={conf.link}
+                        href={safeUrl(conf.link)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-1 text-[11px] text-accentTeal hover:underline"
@@ -2119,7 +2130,11 @@ export default function AdminDashboard() {
                 {allAuthorsLoading ? "Loading..." : "Refresh Authors"}
               </button>
               <button
-                onClick={() => setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" })}
+                onClick={() => {
+                  setEditingAuthorId(null);
+                  setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
+                  setShowAuthorForm(true);
+                }}
                 className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-600/90"
               >
                 Add New Author
@@ -2127,7 +2142,7 @@ export default function AdminDashboard() {
             </div>
 
             {/* Add/Edit Author Form */}
-            {(authorForm.name || authorForm.email) && (
+            {showAuthorForm && (
               <div className="mb-6 p-4 bg-white rounded-2xl shadow-md border border-gray-200">
                 <h3 className="text-lg font-semibold text-deepTeal mb-3">
                   {editingAuthorId ? "Edit Author" : "Add New Author"}
@@ -2178,7 +2193,7 @@ export default function AdminDashboard() {
                       className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     >
                       <option value="">Select Lead (Optional)</option>
-                      {allTeams.map((team) => (
+                      {teams.map((team) => (
                         <option key={team.lead._id} value={team.lead._id}>
                           {team.lead.displayName || team.lead.email}
                         </option>
@@ -2198,6 +2213,7 @@ export default function AdminDashboard() {
                       onClick={() => {
                         setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
                         setEditingAuthorId(null);
+                        setShowAuthorForm(false);
                       }}
                       className="px-4 py-2 rounded-lg border border-gray-300 text-sm"
                     >
@@ -2238,6 +2254,7 @@ export default function AdminDashboard() {
                               affiliation: author.affiliation || "",
                               leadId: author.lead?._id || "",
                             });
+                            setShowAuthorForm(true);
                           }}
                           className="px-2 py-1 rounded text-[10px] bg-blue-50 text-blue-700 hover:bg-blue-100"
                         >
@@ -2879,9 +2896,9 @@ export default function AdminDashboard() {
                                           {conf.status}
                                         </span>
                                       </div>
-                                      {conf.link && (
+                                      {safeUrl(conf.link) && (
                                         <a
-                                          href={conf.link}
+                                          href={safeUrl(conf.link)}
                                           target="_blank"
                                           rel="noopener noreferrer"
                                           className="text-[11px] text-accentTeal hover:underline mt-1 inline-block"

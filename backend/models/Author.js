@@ -3,11 +3,11 @@ import mongoose from "mongoose";
 
 const authorSchema = new mongoose.Schema(
   {
-    // which lead owns this author record
+    // which lead owns this author record (optional when created by admin as unassigned)
     lead: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
       index: true,
     },
     name: {

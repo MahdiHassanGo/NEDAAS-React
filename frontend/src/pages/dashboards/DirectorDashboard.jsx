@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import directorApi, {
+import {
   getDirectorConferences,
+  getDirectorAuthors,
   getDirectorCalendarEvents,
   createDirectorCalendarEvent,
   updateDirectorCalendarEvent,
   deleteDirectorCalendarEvent,
 } from "../../api/directorApi";
-import teamApi, { getAllAuthors } from "../../api/teamApi";
+import { safeUrl } from "../../utils/safeUrl";
 
 const CALENDAR_STATUS_OPTIONS = [
   { value: "submitted", label: "Submitted" },
@@ -30,9 +31,19 @@ function formatDateLabel(dateStr) {
 // small helper: yyyy-mm-dd for <input type="date">
 function toDateInputValue(dateStr) {
   if (!dateStr) return "";
+  if (typeof dateStr === "string" && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+    return dateStr.slice(0, 10);
+  }
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return "";
   return d.toISOString().slice(0, 10);
+}
+
+function formatLocalDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
 }
 
 // build a simple month grid for calendar
@@ -99,13 +110,29 @@ export default function DirectorDashboard() {
 
   /* ========= LOADERS ========= */
 
+  const loadConferences = async () => {
+    if (!firebaseUser) return;
+    try {
+      setConfsLoading(true);
+      setConfsError(null);
+      const idToken = await firebaseUser.getIdToken();
+      const data = await getDirectorConferences(idToken);
+      setConfs(data);
+    } catch (err) {
+      console.error("Failed to load conferences:", err);
+      setConfsError(err.message || "Failed to load conferences");
+    } finally {
+      setConfsLoading(false);
+    }
+  };
+
   const loadAuthors = async () => {
     if (!firebaseUser) return;
     try {
       setAuthorsLoading(true);
       setAuthorsError(null);
       const idToken = await firebaseUser.getIdToken();
-      const data = await getAllAuthors(idToken);
+      const data = await getDirectorAuthors(idToken);
       setAuthors(data);
     } catch (err) {
       console.error("Failed to load authors:", err);
@@ -399,9 +426,9 @@ export default function DirectorDashboard() {
                       </div>
                     </div>
 
-                    {conf.link && (
+                    {safeUrl(conf.link) && (
                       <a
-                        href={conf.link}
+                        href={safeUrl(conf.link)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="mt-1 text-[11px] text-accentTeal hover:underline"
@@ -785,7 +812,7 @@ export default function DirectorDashboard() {
                         <div key={idx} className="h-16 border border-transparent" />
                       );
                     }
-                    const key = toDateInputValue(day.toISOString());
+                    const key = formatLocalDateKey(day);
                     const dayEvents = eventsByDate[key] || [];
 
                     return (

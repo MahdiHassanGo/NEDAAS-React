@@ -70,7 +70,7 @@ export default function Navbar() {
         element.scrollIntoView({ behavior: "smooth" });
       }
     } else {
-      window.location.href = `/#${sectionId}`;
+      navigate(`/#${sectionId}`);
     }
   };
 

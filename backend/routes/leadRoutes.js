@@ -1,6 +1,5 @@
 // backend/routes/leadRoutes.js
 import express from "express";
-import mongoose from "mongoose";
 import User from "../models/User.js";
 import Conference from "../models/Conference.js";
 import Author from "../models/Author.js";
@@ -9,15 +8,19 @@ import {
   verifyFirebaseToken,
   requireLead,
 } from "../middleware/authMiddleware.js";
+import {
+  isValidObjectId,
+  asString,
+  isValidEmail,
+  isHttpUrl,
+  validateIdArray,
+  validateAuthorsPayload,
+} from "../utils/validators.js";
 
 const router = express.Router();
+const VALID_CONF_STATUSES = ["submitted", "accepted", "presented", "published"];
 
 router.use(verifyFirebaseToken);
-
-// ---------- HELPER ----------
-function isValidObjectId(id) {
-  return mongoose.Types.ObjectId.isValid(id);
-}
 
 /* ============================
  * TEAM
@@ -43,8 +46,13 @@ router.get("/team", requireLead, async (req, res) => {
 router.post("/members", requireLead, async (req, res) => {
   const { displayName, email, mobile, studentId, studentEmail } = req.body;
 
-  if (!email || typeof email !== "string") {
+  if (!isValidEmail(email)) {
     return res.status(400).json({ message: "Valid email is required" });
+  }
+  for (const [k, v] of Object.entries({ displayName, mobile, studentId, studentEmail })) {
+    if (v !== undefined && typeof v !== "string") {
+      return res.status(400).json({ message: `${k} must be a string` });
+    }
   }
 
   const normalizedEmail = email.trim().toLowerCase();
@@ -53,25 +61,29 @@ router.post("/members", requireLead, async (req, res) => {
     let user = await User.findOne({ email: normalizedEmail });
 
     if (user) {
+      if (user._id.equals(req.user._id) || user.role !== "member") {
+        return res
+          .status(403)
+          .json({ message: "Cannot assign non-member accounts under a lead" });
+      }
       if (user.lead && !user.lead.equals(req.user._id)) {
         return res
           .status(400)
           .json({ message: "User already assigned under another lead" });
       }
       user.lead = req.user._id;
-      user.role = user.role || "member";
-      if (displayName) user.displayName = displayName.slice(0, 100);
-      if (mobile) user.mobile = mobile.slice(0, 20);
-      if (studentId) user.studentId = studentId.slice(0, 50);
-      if (studentEmail) user.studentEmail = studentEmail.slice(0, 200);
+      if (displayName) user.displayName = displayName.trim().slice(0, 100);
+      if (mobile) user.mobile = mobile.trim().slice(0, 20);
+      if (studentId) user.studentId = studentId.trim().slice(0, 50);
+      if (studentEmail) user.studentEmail = studentEmail.trim().slice(0, 200);
       await user.save();
     } else {
       user = await User.create({
         email: normalizedEmail,
-        displayName: displayName ? displayName.slice(0, 100) : normalizedEmail,
-        mobile: mobile?.slice(0, 20) || "",
-        studentId: studentId?.slice(0, 50) || "",
-        studentEmail: studentEmail?.slice(0, 200) || "",
+        displayName: displayName ? displayName.trim().slice(0, 100) : normalizedEmail,
+        mobile: mobile ? mobile.trim().slice(0, 20) : "",
+        studentId: studentId ? studentId.trim().slice(0, 50) : "",
+        studentEmail: studentEmail ? studentEmail.trim().slice(0, 200) : "",
         lead: req.user._id,
         role: "member",
       });
@@ -99,15 +111,20 @@ router.put("/members/:memberId", requireLead, async (req, res) => {
   }
 
   const { displayName, mobile, studentId, studentEmail } = req.body;
+  for (const [k, v] of Object.entries({ displayName, mobile, studentId, studentEmail })) {
+    if (v !== undefined && typeof v !== "string") {
+      return res.status(400).json({ message: `${k} must be a string` });
+    }
+  }
 
   try {
     const member = await User.findOneAndUpdate(
       { _id: memberId, lead: req.user._id }, // ownership check
       {
-        ...(displayName !== undefined && { displayName: displayName.slice(0, 100) }),
-        ...(mobile !== undefined && { mobile: mobile.slice(0, 20) }),
-        ...(studentId !== undefined && { studentId: studentId.slice(0, 50) }),
-        ...(studentEmail !== undefined && { studentEmail: studentEmail.slice(0, 200) }),
+        ...(displayName !== undefined && { displayName: displayName.trim().slice(0, 100) }),
+        ...(mobile !== undefined && { mobile: mobile.trim().slice(0, 20) }),
+        ...(studentId !== undefined && { studentId: studentId.trim().slice(0, 50) }),
+        ...(studentEmail !== undefined && { studentEmail: studentEmail.trim().slice(0, 200) }),
       },
       { new: true }
     ).select("displayName email mobile studentId studentEmail");
@@ -142,17 +159,24 @@ router.get("/authors", requireLead, async (req, res) => {
 // POST /api/lead/authors
 router.post("/authors", requireLead, async (req, res) => {
   const { name, email, affiliation } = req.body;
+  const cleanName = asString(name, 100);
 
-  if (!name || typeof name !== "string") {
+  if (!cleanName) {
     return res.status(400).json({ message: "Author name is required" });
+  }
+  if (email !== undefined && email !== "" && !isValidEmail(email)) {
+    return res.status(400).json({ message: "Invalid author email" });
+  }
+  if (affiliation !== undefined && typeof affiliation !== "string") {
+    return res.status(400).json({ message: "Affiliation must be a string" });
   }
 
   try {
     const author = await Author.create({
       lead: req.user._id,
-      name: name.slice(0, 100),
-      email: email?.slice(0, 200) || "",
-      affiliation: affiliation?.slice(0, 200) || "",
+      name: cleanName,
+      email: typeof email === "string" ? email.trim().slice(0, 200) : "",
+      affiliation: affiliation ? affiliation.trim().slice(0, 200) : "",
     });
     res.status(201).json(author);
   } catch (err) {
@@ -169,14 +193,23 @@ router.put("/authors/:id", requireLead, async (req, res) => {
   }
 
   const { name, email, affiliation } = req.body;
+  if (name !== undefined && !asString(name, 100)) {
+    return res.status(400).json({ message: "Author name must be a non-empty string" });
+  }
+  if (email !== undefined && email !== "" && !isValidEmail(email)) {
+    return res.status(400).json({ message: "Invalid author email" });
+  }
+  if (affiliation !== undefined && typeof affiliation !== "string") {
+    return res.status(400).json({ message: "Affiliation must be a string" });
+  }
 
   try {
     const author = await Author.findOneAndUpdate(
       { _id: id, lead: req.user._id }, // ownership check
       {
-        ...(name !== undefined && { name: name.slice(0, 100) }),
-        ...(email !== undefined && { email: email.slice(0, 200) }),
-        ...(affiliation !== undefined && { affiliation: affiliation.slice(0, 200) }),
+        ...(name !== undefined && { name: name.trim().slice(0, 100) }),
+        ...(email !== undefined && { email: typeof email === "string" ? email.trim().slice(0, 200) : "" }),
+        ...(affiliation !== undefined && { affiliation: affiliation.trim().slice(0, 200) }),
       },
       { new: true }
     );
@@ -214,26 +247,39 @@ router.get("/conferences", requireLead, async (req, res) => {
 // POST /api/lead/conferences
 router.post("/conferences", requireLead, async (req, res) => {
   const { name, title, date, link, authorIds, extraAuthorIds } = req.body;
+  const cleanName = asString(name, 100);
+  const cleanTitle = asString(title, 300);
 
-  if (!name || typeof name !== "string") {
+  if (!cleanName) {
     return res.status(400).json({ message: "Conference name is required" });
   }
-  if (!title || typeof title !== "string") {
+  if (!cleanTitle) {
     return res.status(400).json({ message: "Conference title is required" });
   }
-  if (authorIds && !Array.isArray(authorIds)) {
-    return res.status(400).json({ message: "authorIds must be an array" });
+  if (link !== undefined && link !== "" && !isHttpUrl(link)) {
+    return res.status(400).json({ message: "Conference link must be a valid http(s) URL" });
   }
-  if (extraAuthorIds && !Array.isArray(extraAuthorIds)) {
-    return res.status(400).json({ message: "extraAuthorIds must be an array" });
+  if (authorIds !== undefined && !validateIdArray(authorIds)) {
+    return res.status(400).json({ message: "authorIds must be an array of valid IDs" });
+  }
+  if (extraAuthorIds !== undefined && !validateIdArray(extraAuthorIds)) {
+    return res.status(400).json({ message: "extraAuthorIds must be an array of valid IDs" });
+  }
+
+  let parsedDate;
+  if (date) {
+    parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ message: "Invalid conference date" });
+    }
   }
 
   try {
     const conf = await Conference.create({
-      name: name.slice(0, 100),
-      title,
-      date,
-      link,
+      name: cleanName,
+      title: cleanTitle,
+      date: parsedDate,
+      link: typeof link === "string" ? link.trim().slice(0, 500) : "",
       lead: req.user._id,
       authors: authorIds || [],
       extraAuthors: extraAuthorIds || [],
@@ -260,26 +306,42 @@ router.put("/conferences/:id", requireLead, async (req, res) => {
   }
 
   const { name, title, date, link, authorIds, extraAuthorIds, status } = req.body;
-  const VALID_STATUSES = ["submitted", "accepted", "presented", "published"];
 
-  if (status && !VALID_STATUSES.includes(status)) {
+  if (name !== undefined && !asString(name, 100)) {
+    return res.status(400).json({ message: "Conference name must be a non-empty string" });
+  }
+  if (title !== undefined && !asString(title, 300)) {
+    return res.status(400).json({ message: "Conference title must be a non-empty string" });
+  }
+  if (link !== undefined && link !== "" && !isHttpUrl(link)) {
+    return res.status(400).json({ message: "Conference link must be a valid http(s) URL" });
+  }
+  if (status !== undefined && !VALID_CONF_STATUSES.includes(status)) {
     return res.status(400).json({ message: "Invalid conference status" });
   }
-  if (authorIds && !Array.isArray(authorIds)) {
-    return res.status(400).json({ message: "authorIds must be an array" });
+  if (authorIds !== undefined && !validateIdArray(authorIds)) {
+    return res.status(400).json({ message: "authorIds must be an array of valid IDs" });
   }
-  if (extraAuthorIds && !Array.isArray(extraAuthorIds)) {
-    return res.status(400).json({ message: "extraAuthorIds must be an array" });
+  if (extraAuthorIds !== undefined && !validateIdArray(extraAuthorIds)) {
+    return res.status(400).json({ message: "extraAuthorIds must be an array of valid IDs" });
+  }
+
+  let parsedDate;
+  if (date !== undefined && date !== "") {
+    parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      return res.status(400).json({ message: "Invalid conference date" });
+    }
   }
 
   try {
     const conf = await Conference.findOneAndUpdate(
       { _id: id, lead: req.user._id }, // ownership check
       {
-        ...(name !== undefined && { name: name.slice(0, 100) }),
-        ...(title !== undefined && { title }),
-        ...(date !== undefined && { date }),
-        ...(link !== undefined && { link }),
+        ...(name !== undefined && { name: name.trim().slice(0, 100) }),
+        ...(title !== undefined && { title: title.trim().slice(0, 300) }),
+        ...(date !== undefined && { date: date === "" ? null : parsedDate }),
+        ...(link !== undefined && { link: typeof link === "string" ? link.trim().slice(0, 500) : "" }),
         ...(authorIds !== undefined && { authors: authorIds }),
         ...(extraAuthorIds !== undefined && { extraAuthors: extraAuthorIds }),
         ...(status !== undefined && { status }),
@@ -300,6 +362,37 @@ router.put("/conferences/:id", requireLead, async (req, res) => {
   }
 });
 
+// PATCH /api/lead/conferences/:id/status
+router.patch("/conferences/:id/status", requireLead, async (req, res) => {
+  const { id } = req.params;
+  if (!isValidObjectId(id)) {
+    return res.status(400).json({ message: "Invalid conference ID" });
+  }
+  const { status } = req.body;
+  if (!status || !VALID_CONF_STATUSES.includes(status)) {
+    return res.status(400).json({ message: "Invalid conference status" });
+  }
+
+  try {
+    const conf = await Conference.findOneAndUpdate(
+      { _id: id, lead: req.user._id },
+      { status },
+      { new: true }
+    )
+      .populate("authors", "displayName email")
+      .populate("extraAuthors", "name email affiliation")
+      .populate("lead", "displayName email");
+
+    if (!conf) {
+      return res.status(404).json({ message: "Conference not found or not owned by this lead" });
+    }
+    res.json(conf);
+  } catch (err) {
+    console.error("Error updating conference status:", err.message);
+    res.status(500).json({ message: "Failed to update conference status" });
+  }
+});
+
 // POST /api/lead/conferences/:id/publish-paper
 // Submit a conference paper to the publication database
 router.post("/conferences/:id/publish-paper", requireLead, async (req, res) => {
@@ -309,48 +402,77 @@ router.post("/conferences/:id/publish-paper", requireLead, async (req, res) => {
   }
 
   const { title, authors, description, doi, meta, tag, link, linkLabel } = req.body;
+  const cleanTitle = asString(title, 500);
+  const cleanDesc = asString(description, 2000);
 
-  if (!title || !authors || !description) {
+  if (!cleanTitle || !cleanDesc) {
     return res.status(400).json({ message: "Title, authors, and description are required" });
   }
 
+  const authorsCheck = validateAuthorsPayload(authors);
+  if (!authorsCheck.valid) {
+    return res.status(400).json({ message: authorsCheck.message });
+  }
+
+  const cleanLink = typeof link === "string" ? link.trim().slice(0, 500) : "";
+  const cleanDoi = typeof doi === "string" ? doi.trim().slice(0, 200) : "";
+  if (cleanLink && !isHttpUrl(cleanLink)) {
+    return res.status(400).json({ message: "Paper link must be a valid http(s) URL" });
+  }
+  if (cleanDoi && !isHttpUrl(cleanDoi) && !/^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/.test(cleanDoi)) {
+    return res.status(400).json({ message: "Invalid DOI or DOI URL" });
+  }
+
+  const resolvedLink =
+    cleanLink ||
+    (cleanDoi ? (isHttpUrl(cleanDoi) ? cleanDoi : `https://doi.org/${cleanDoi}`) : "");
+
+  if (!resolvedLink) {
+    return res.status(400).json({ message: "Either Paper Link or DOI Link is required" });
+  }
+
   try {
-    // Find the conference
     const conf = await Conference.findOne({ _id: id, lead: req.user._id });
     if (!conf) {
       return res.status(404).json({ message: "Conference not found or not owned by this lead" });
     }
+    if (conf.paper?.title) {
+      return res.status(409).json({ message: "Paper has already been submitted for this conference" });
+    }
 
-    // Update conference with paper details
-    conf.paper = {
-      title: title.slice(0, 500),
-      authors: authors.slice(0, 500),
-      description: description.slice(0, 2000),
-      doi: doi?.slice(0, 200) || "",
-      meta: meta?.slice(0, 100) || "",
-      tag: tag?.slice(0, 100) || "",
-      link: link?.slice(0, 500) || "",
-      linkLabel: linkLabel?.slice(0, 50) || "View article",
-    };
-    await conf.save();
+    const cleanMeta = asString(meta, 100) || "Conference Paper";
+    const cleanTag = asString(tag, 100) || "Conference";
+    const cleanLinkLabel = asString(linkLabel, 50) || "View article";
 
-    // Create publication entry (will be in pending status for admin review)
+    // Create publication first so conf.paper is never persisted if publication fails
     const publication = await Publication.create({
-      meta: meta || "Conference Paper",
-      title: title.slice(0, 500),
-      authors: authors.slice(0, 500),
-      description: description.slice(0, 2000),
-      tag: tag || "Conference",
-      link: link || (doi ? `https://doi.org/${doi}` : ""),
-      linkLabel: linkLabel || "View article",
+      meta: cleanMeta,
+      title: cleanTitle,
+      authors: authorsCheck.value,
+      description: cleanDesc,
+      tag: cleanTag,
+      link: resolvedLink,
+      linkLabel: cleanLinkLabel,
       status: "pending", // Admin will review before approving
       createdBy: req.user._id,
     });
 
+    conf.paper = {
+      title: cleanTitle,
+      authors: authorsCheck.value,
+      description: cleanDesc,
+      doi: cleanDoi,
+      meta: cleanMeta,
+      tag: cleanTag,
+      link: resolvedLink,
+      linkLabel: cleanLinkLabel,
+    };
+    await conf.save();
+
     res.status(201).json({
       message: "Paper submitted for publication review",
       conference: conf,
-      publication: publication,
+      publication,
     });
   } catch (err) {
     console.error("Error publishing paper:", err.message);

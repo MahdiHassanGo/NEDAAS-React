@@ -12,8 +12,6 @@ const {
 
 if (!FIREBASE_PROJECT_ID || !FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
   console.error("❌ Firebase Admin env vars missing");
-  console.error("FIREBASE_PROJECT_ID:", FIREBASE_PROJECT_ID);
-  console.error("FIREBASE_CLIENT_EMAIL:", FIREBASE_CLIENT_EMAIL);
 } else if (!admin.apps.length) {
   try {
     admin.initializeApp({
@@ -25,10 +23,8 @@ if (!FIREBASE_PROJECT_ID || !FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
     });
     console.log("✅ Firebase Admin initialized");
   } catch (err) {
-    console.error("❌ Error initializing Firebase Admin:", err);
+    console.error("❌ Error initializing Firebase Admin:", err.message);
   }
-} else {
-  console.log("ℹ️ Firebase Admin already initialized");
 }
 
 export default admin;

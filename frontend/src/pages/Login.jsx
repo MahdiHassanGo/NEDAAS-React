@@ -50,7 +50,11 @@ export default function Login() {
       setMessage("Login successful!");
       setMessageType("success");
 
-      const from = location.state?.from?.pathname || path;
+      const rawFrom = location.state?.from?.pathname;
+      const from =
+        typeof rawFrom === "string" && rawFrom.startsWith("/") && !rawFrom.startsWith("//")
+          ? rawFrom
+          : path;
       navigate(from, { replace: true });
     }
   }, [loading, firebaseUser, role, navigate, location.state]);

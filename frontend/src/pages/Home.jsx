@@ -8,6 +8,7 @@ import {
   useTransform,
 } from "framer-motion";
 import { getPublicationsPublic } from "../api/adminApi";
+import { safeUrl } from "../utils/safeUrl";
 import brainImg from "/Images/Brain2.png";
 
 function ArrowRightIcon({ className = "h-4 w-4" }) {
@@ -830,11 +831,12 @@ function renderAuthors(authorsStr) {
 
   return parsed.map((author, index) => {
     const isLast = index === parsed.length - 1;
+    const href = safeUrl(author.scholarLink);
     return (
       <span key={index}>
-        {author.scholarLink ? (
+        {href ? (
           <a
-            href={author.scholarLink}
+            href={href}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:underline hover:text-midTeal text-gray-400 font-semibold cursor-pointer transition-colors"
@@ -917,11 +919,11 @@ function PublicationCard({ pub, index }) {
           >
             View details
           </Link>
-          {pub.link && (
+          {safeUrl(pub.link) && (
             <>
               <span className="text-gray-200 text-xs">|</span>
               <a
-                href={pub.link}
+                href={safeUrl(pub.link)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="group/lnk inline-flex items-center gap-1.5 text-xs font-bold text-midTeal transition-colors hover:text-accentTeal"

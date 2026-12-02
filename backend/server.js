@@ -20,6 +20,10 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const IS_PROD = process.env.NODE_ENV === "production";
 
+// Trust reverse proxy (Vercel/Nginx) so rate-limit uses real client IP
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
 // ---------- SECURITY HEADERS (helmet) ----------
 app.use(helmet());
 
@@ -75,27 +79,59 @@ const generalLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: 25,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many auth attempts, please try again later." },
 });
 
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts, please try again later." },
+});
+
 app.use(generalLimiter);
+app.use("/api/auth/login", loginLimiter);
 app.use("/api/auth", authLimiter);
 
 // ---------- MONGODB CONNECTION ----------
-async function connectMongoDB() {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) throw new Error("MONGODB_URI is not set in environment");
+let mongoConnectPromise = null;
 
-  await mongoose.connect(uri, {
-    // Keeps connections lean & avoids hung queries
-    serverSelectionTimeoutMS: 5000,
-    socketTimeoutMS: 45000,
-  });
-  console.log("✅ Connected to MongoDB");
+async function connectMongoDB() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!mongoConnectPromise) {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) throw new Error("MONGODB_URI is not set in environment");
+
+    mongoConnectPromise = mongoose
+      .connect(uri, {
+        // Keeps connections lean & avoids hung queries
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+      })
+      .then(() => {
+        console.log("✅ Connected to MongoDB");
+      })
+      .catch((err) => {
+        mongoConnectPromise = null;
+        throw err;
+      });
+  }
+  await mongoConnectPromise;
 }
+
+// Ensure DB is ready on serverless cold starts before handling /api routes
+app.use("/api", async (_req, _res, next) => {
+  try {
+    await connectMongoDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ---------- HEALTH / STATUS ROUTES ----------
 app.get("/", (_req, res) => {
@@ -167,4 +203,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;

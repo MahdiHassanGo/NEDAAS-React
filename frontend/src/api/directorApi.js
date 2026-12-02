@@ -1,27 +1,5 @@
 // src/api/directorApi.js
-const API_BASE = "https://nedaas-backend.vercel.app" || "http://localhost:5000";
-
-async function authFetch(path, options = {}, idToken) {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-      ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
-    },
-  });
-
-  if (!res.ok) {
-    let msg = `Request failed with status ${res.status}`;
-    try {
-      const errData = await res.json();
-      msg = errData.message || msg;
-    } catch {}
-    throw new Error(msg);
-  }
-
-  return res.json();
-}
+import { apiFetch as authFetch } from "./client";
 
 /* ========= CONFERENCE OVERVIEW (READ ONLY) ========= */
 
@@ -29,6 +7,11 @@ async function authFetch(path, options = {}, idToken) {
 export function getDirectorConferences(idToken) {
   // using /api/director/conferences (pure director endpoint)
   return authFetch("/api/director/conferences", { method: "GET" }, idToken);
+}
+
+// Director-only view of all external authors
+export function getDirectorAuthors(idToken) {
+  return authFetch("/api/director/authors", { method: "GET" }, idToken);
 }
 
 /* ========= DIRECTOR CALENDAR ========= */
@@ -73,6 +56,7 @@ export function deleteDirectorCalendarEvent(idToken, eventId) {
 
 const directorApi = {
   getDirectorConferences,
+  getDirectorAuthors,
   getDirectorCalendarEvents,
   createDirectorCalendarEvent,
   updateDirectorCalendarEvent,
