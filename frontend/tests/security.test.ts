@@ -1,0 +1,91 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { z } from "zod";
+import { safeUrl } from "../src/lib/safeUrl";
+import {
+  authorsPayloadSchema,
+  objectIdSchema,
+  parseJsonBody,
+  stripDangerousKeys,
+} from "../src/lib/validators";
+import { checkRateLimit } from "../src/lib/rateLimit";
+
+test("safeUrl allows only http and https protocols", () => {
+  assert.equal(safeUrl("https://nedaas.org/paper"), "https://nedaas.org/paper");
+  assert.equal(safeUrl("http://example.com"), "http://example.com/");
+  assert.equal(safeUrl("javascript:alert(1)"), null);
+  assert.equal(safeUrl("data:text/html,<script>alert(1)</script>"), null);
+  assert.equal(safeUrl("vbscript:msgbox(1)"), null);
+  assert.equal(safeUrl(""), null);
+});
+
+test("stripDangerousKeys drops NoSQL $ operators, dotted keys, and prototype keys", () => {
+  const input = JSON.parse(
+    '{"name":"Alice","$gt":"x","nested":{"$ne":1,"a.b":2,"ok":true},"__proto__":{"polluted":true},"constructor":{"bad":1},"prototype":{"bad":2}}'
+  );
+  const cleaned = stripDangerousKeys(input) as Record<string, unknown>;
+  assert.deepEqual(cleaned, { name: "Alice", nested: { ok: true } });
+});
+
+test("authorsPayloadSchema validates scholar links and blocks javascript URLs", () => {
+  const valid = authorsPayloadSchema.safeParse(
+    JSON.stringify([{ name: "Alice", scholarLink: "https://scholar.google.com/a" }])
+  );
+  assert.equal(valid.success, true);
+
+  const xss = authorsPayloadSchema.safeParse(
+    JSON.stringify([{ name: "Mallory", scholarLink: "javascript:alert(1)" }])
+  );
+  assert.equal(xss.success, false);
+});
+
+test("objectIdSchema enforces 24-hex ObjectId format", () => {
+  assert.equal(objectIdSchema.safeParse("507f1f77bcf86cd799439011").success, true);
+  assert.equal(objectIdSchema.safeParse("not-an-id").success, false);
+});
+
+test("parseJsonBody checks content-type, payload size, and strict schema", async () => {
+  const schema = z.object({ title: z.string().min(1) }).strict();
+
+  const wrongType = new Request("http://localhost/api/test", {
+    method: "POST",
+    headers: { "content-type": "text/plain" },
+    body: JSON.stringify({ title: "Hi" }),
+  });
+  const resType = await parseJsonBody(wrongType, schema);
+  assert.equal(resType.ok, false);
+  if (!resType.ok) assert.equal(resType.status, 415);
+
+  const tooBig = new Request("http://localhost/api/test", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "a".repeat(200) }),
+  });
+  const resSize = await parseJsonBody(tooBig, schema, 50);
+  assert.equal(resSize.ok, false);
+  if (!resSize.ok) assert.equal(resSize.status, 413);
+
+  const extraKey = new Request("http://localhost/api/test", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "Ok", admin: true }),
+  });
+  const resStrict = await parseJsonBody(extraKey, schema);
+  assert.equal(resStrict.ok, false);
+  if (!resStrict.ok) assert.equal(resStrict.status, 400);
+});
+
+test("checkRateLimit enforces per-scope IP threshold", () => {
+  const mkReq = () =>
+    new Request("http://localhost/api/auth/login", {
+      headers: { "x-forwarded-for": "203.0.113.10" },
+    });
+
+  const r1 = checkRateLimit(mkReq(), "test-auth-scope", 2, 60_000);
+  const r2 = checkRateLimit(mkReq(), "test-auth-scope", 2, 60_000);
+  const r3 = checkRateLimit(mkReq(), "test-auth-scope", 2, 60_000);
+
+  assert.equal(r1.allowed, true);
+  assert.equal(r2.allowed, true);
+  assert.equal(r3.allowed, false);
+});

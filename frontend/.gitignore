@@ -1,3 +1,9 @@
+# Next.js
+.next/
+out/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
 # Logs
 logs
 *.log

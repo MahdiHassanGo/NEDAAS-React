@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-[#f5fcff] text-[#0b3c4a];
+  font-family: var(--font-inter), 'Inter', system-ui, -apple-system, sans-serif;
+  scroll-behavior: smooth;
+}
+
+h1, h2, h3, h4, h5, h6, .font-outfit {
+  font-family: var(--font-outfit), 'Outfit', system-ui, -apple-system, sans-serif;
+}
