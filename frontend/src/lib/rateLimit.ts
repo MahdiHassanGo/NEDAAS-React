@@ -1,3 +1,5 @@
+import { NextResponse } from "next/server";
+
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
@@ -43,4 +45,23 @@ export function checkRateLimit(
 
   existing.count += 1;
   return { allowed: true, remaining: maxRequests - existing.count };
+}
+
+export function jsonError(message: string, status: number, extraHeaders?: HeadersInit) {
+  return NextResponse.json({ message }, { status, headers: extraHeaders });
+}
+
+export function enforceRateLimit(
+  req: Request,
+  scope: string,
+  maxRequests: number,
+  windowMs = 15 * 60 * 1000
+): NextResponse | null {
+  const rl = checkRateLimit(req, scope, maxRequests, windowMs);
+  if (!rl.allowed) {
+    return jsonError("Too many requests, please try again later.", 429, {
+      "Retry-After": String(rl.retryAfterSec),
+    });
+  }
+  return null;
 }

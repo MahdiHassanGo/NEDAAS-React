@@ -114,7 +114,7 @@ export default function InitialLoader() {
             alt="NEDAAS Lab"
             width={34}
             height={34}
-            priority
+            sizes="32px"
             className="h-8 w-8 object-contain"
           />
         </div>

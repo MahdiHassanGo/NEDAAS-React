@@ -19,29 +19,43 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "NEDAAS Lab - Neural Engineering, Data Analytics & Applied Science",
+  metadataBase: new URL("https://www.nedaas.org"),
+  title:
+    "NEDAAS Lab — AI, Neural Engineering & Data Science Research Lab in Bangladesh",
   description:
-    "NEDAAS Lab led by Md. Mortuza Ahmmed. Neural Engineering, Data Analytics & Applied Science research, publications, and collaboration at nedaas.org.",
-  keywords:
-    "NEDAAS, Md Mortuza Ahmmed, Mortuza Ahmmed, neural engineering, data analytics, applied science, research lab, AI, healthcare analytics",
+    "NEDAAS Lab is an interdisciplinary AI, Neural Engineering, Brain-Computer Interface, and Data Science research lab in Bangladesh led by Md. Mortuza Ahmmed.",
+  keywords: [
+    "NEDAAS",
+    "NEDAAS Lab",
+    "AI lab in Bangladesh",
+    "AI research lab Bangladesh",
+    "AI lab BD",
+    "research lab BD",
+    "neural engineering Bangladesh",
+    "machine learning research Bangladesh",
+    "data analytics lab Bangladesh",
+    "Md. Mortuza Ahmmed",
+  ],
   authors: [{ name: "Md. Mortuza Ahmmed" }],
-  robots: "index, follow",
+  robots: { index: true, follow: true },
   alternates: { canonical: "https://www.nedaas.org/" },
   icons: { icon: "/Images/logo.png" },
   openGraph: {
     type: "website",
-    title: "NEDAAS Lab | Neural Engineering, Data Analytics & Applied Science",
+    locale: "en_US",
+    title: "NEDAAS Lab | AI & Neural Engineering Research Lab in Bangladesh",
     description:
-      "NEDAAS Lab led by Md. Mortuza Ahmmed. Neural Engineering, Data Analytics & Applied Science research, publications, and collaboration at nedaas.org.",
+      "Interdisciplinary AI, Neural Engineering, Explainable AI, and Data Analytics research lab in Bangladesh led by Md. Mortuza Ahmmed.",
     url: "https://www.nedaas.org/",
     siteName: "NEDAAS Lab",
-    images: [{ url: "https://www.nedaas.org/Images/NEDAAS%204.0.png" }],
+    images: [{ url: "https://www.nedaas.org/Images/NEDAAS%204.1.0.jpg" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "NEDAAS Lab | Neural Engineering, Data Analytics & Applied Science",
+    title: "NEDAAS Lab | AI & Neural Engineering Research Lab in Bangladesh",
     description:
-      "NEDAAS Lab led by Md. Mortuza Ahmmed. Neural Engineering, Data Analytics & Applied Science research, publications, and collaboration at nedaas.org.",
+      "AI, Neural Engineering, and Applied Data Science research lab in Bangladesh led by Md. Mortuza Ahmmed.",
+    images: ["https://www.nedaas.org/Images/NEDAAS%204.1.0.jpg"],
   },
 };
 
@@ -49,24 +63,42 @@ const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "Organization",
+      "@type": "ResearchOrganization",
       name: "NEDAAS Lab",
+      alternateName: "Neural Engineering, Data Analytics & Applied Science Lab",
       url: "https://www.nedaas.org/",
-      logo: "https://www.nedaas.org/Images/NEDAAS%204.0.png",
+      logo: "https://www.nedaas.org/Images/logo.png",
+      image: "https://www.nedaas.org/Images/NEDAAS%204.1.0.jpg",
       sameAs: [
         "https://www.facebook.com/nedaas.lab",
         "https://www.linkedin.com/company/nedaas",
       ],
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Dhaka",
+        addressCountry: "BD",
+      },
+      areaServed: "Bangladesh",
+      knowsAbout: [
+        "Artificial Intelligence",
+        "Neural Engineering",
+        "Brain-Computer Interfaces",
+        "Explainable AI",
+        "Machine Learning",
+        "Data Analytics",
+        "Healthcare Analytics",
+        "Sustainable Development",
+      ],
       description:
-        "NEDAAS Lab is focused on neural engineering, data analytics, and applied science research.",
+        "NEDAAS Lab is an AI, neural engineering, data analytics, and applied science research lab in Bangladesh.",
       founder: { "@type": "Person", name: "Md. Mortuza Ahmmed" },
     },
     {
       "@type": "Person",
       name: "Md. Mortuza Ahmmed",
       url: "https://www.nedaas.org/",
-      jobTitle: "Founder & Research Lead",
-      worksFor: { "@type": "Organization", name: "NEDAAS" },
+      jobTitle: "Founder & Lab Director",
+      worksFor: { "@type": "ResearchOrganization", name: "NEDAAS Lab" },
     },
   ],
 };

@@ -383,7 +383,8 @@ function BrainOrbit() {
               alt="NEDAAS neural engineering visualisation"
               width={420}
               height={236}
-              priority
+              preload
+              fetchPriority="high"
               sizes="(max-width: 640px) 220px, (max-width: 1024px) 280px, 340px"
               className="h-auto w-full mix-blend-screen"
             />
@@ -573,7 +574,6 @@ function MemberCard({
               alt={member.name}
               width={112}
               height={112}
-              loading="eager"
               sizes={isLg ? "(max-width: 640px) 96px, 112px" : "80px"}
               className={`${imgCls} rounded-full object-cover ring-2 ring-accentTeal/20 ring-offset-2 transition-all duration-300 group-hover:ring-accentTeal/55`}
             />

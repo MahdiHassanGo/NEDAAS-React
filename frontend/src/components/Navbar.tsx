@@ -122,7 +122,7 @@ export default function Navbar() {
               alt="NEDAAS Logo"
               width={64}
               height={64}
-              priority
+              loading="eager"
               sizes="(max-width: 640px) 40px, (max-width: 1024px) 48px, 64px"
               className="h-10 w-auto object-contain sm:h-12 lg:h-16 drop-shadow-sm"
             />

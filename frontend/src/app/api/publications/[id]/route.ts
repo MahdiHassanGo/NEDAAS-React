@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { enforceRateLimit, jsonError } from "@/lib/auth";
+import { enforceRateLimit, jsonError } from "@/lib/rateLimit";
 import { objectIdSchema } from "@/lib/validators";
 import { Publication } from "@/models/Publication";
 

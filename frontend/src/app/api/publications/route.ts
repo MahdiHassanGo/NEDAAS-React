@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { enforceRateLimit, jsonError } from "@/lib/auth";
+import { enforceRateLimit, jsonError } from "@/lib/rateLimit";
 import { getApprovedPublications } from "@/lib/publicPublications";
 
 export async function GET(req: Request) {

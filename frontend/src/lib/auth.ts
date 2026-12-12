@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { connectDB } from "./db";
 import { getFirebaseAdminAuth } from "./firebaseAdmin";
-import { checkRateLimit } from "./rateLimit";
+import { enforceRateLimit, jsonError } from "./rateLimit";
 import { User, type IUser, type UserRole } from "@/models/User";
+
+export { enforceRateLimit, jsonError };
 
 export const USER_PUBLIC_FIELDS =
   "email displayName role mobile studentId studentEmail lead";
@@ -12,25 +14,6 @@ export function getRootAdminEmail(): string {
   return (process.env.ROOT_ADMIN_EMAIL || "mahdiasif78@gmail.com")
     .trim()
     .toLowerCase();
-}
-
-export function jsonError(message: string, status: number, extraHeaders?: HeadersInit) {
-  return NextResponse.json({ message }, { status, headers: extraHeaders });
-}
-
-export function enforceRateLimit(
-  req: Request,
-  scope: string,
-  maxRequests: number,
-  windowMs = 15 * 60 * 1000
-): NextResponse | null {
-  const rl = checkRateLimit(req, scope, maxRequests, windowMs);
-  if (!rl.allowed) {
-    return jsonError("Too many requests, please try again later.", 429, {
-      "Retry-After": String(rl.retryAfterSec),
-    });
-  }
-  return null;
 }
 
 export async function resolveAndSyncUser(

@@ -138,7 +138,6 @@ function FoundingMemberCard({
               alt={member.name}
               width={128}
               height={128}
-              loading="eager"
               sizes={
                 isFeatured
                   ? "(max-width: 640px) 112px, 128px"
