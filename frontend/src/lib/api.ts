@@ -105,10 +105,13 @@ export async function apiFetch<T>(
   options: RequestInit = {},
   idToken?: string | null
 ): Promise<T> {
+  const method = (options.method || "GET").toUpperCase();
+  const hasBody = Boolean(options.body) || (method !== "GET" && method !== "HEAD");
+
   const res = await fetch(resolveApiUrl(path), {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(hasBody ? { "Content-Type": "application/json" } : {}),
       ...(options.headers || {}),
       ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
     },

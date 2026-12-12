@@ -1,222 +1,82 @@
-# NEDAAS
+# NEDAAS Frontend (`NEDAAS-React`)
 
-A comprehensive full-stack web application designed for managing academic conferences, publications, and user roles in a collaborative research environment. Built with modern web technologies to facilitate seamless interaction between directors, advisors, leads, members, and administrators.
+Web application for the **NEDAAS Research Lab** (**Neural Engineering, Data Analytics & Applied Science**), built with **Next.js 16 (App Router) + TypeScript**, Tailwind CSS, and Firebase Authentication.
 
-## Link https://nedaas.org/
-
-## 🚀 Features
-
-### User Management & Authentication
-- **Role-based Access Control**: Support for multiple user roles including Director, Advisor, Lead, Member, and Admin
-- **Firebase Authentication**: Secure authentication and authorization using Firebase
-- **Protected Routes**: Role-specific dashboards and access controls
-
-### Conference Management
-- **Conference Creation & Management**: Tools for directors to organize and manage conferences
-- **Calendar Integration**: Director calendar events for scheduling and planning
-- **Publication Tracking**: Comprehensive publication management system
-
-### Publication System
-- **Publication Repository**: Centralized storage and management of research publications
-- **Author Management**: Track authors and their contributions
-- **Lead Publication Oversight**: Specialized routes for lead researchers
-
-### Administrative Tools
-- **Admin Dashboard**: Full administrative control over users, conferences, and publications
-- **Analytics & Reporting**: Insights into platform usage and activity
-- **System Configuration**: Backend configuration for MongoDB and Firebase integration
-
-### User Experience
-- **Responsive Design**: Mobile-first design using Tailwind CSS
-- **Smooth Animations**: Enhanced UI with Framer Motion
-- **Fast Loading**: Optimized with Vite build system
-- **Intuitive Navigation**: Clean, professional interface with React Router
-
-## 🛠 Tech Stack
-
-### Backend
-- **Node.js** - Runtime environment
-- **Express.js** - Web framework
-- **MongoDB** - NoSQL database with Mongoose ODM
-- **Firebase Admin SDK** - Server-side Firebase integration
-- **Security**: Helmet, CORS, Rate Limiting, MongoDB Sanitization
-
-### Frontend
-- **React 18** - UI library with hooks
-- **Vite** - Fast build tool and development server
-- **React Router** - Client-side routing
-- **Firebase** - Client-side authentication and storage
-- **Tailwind CSS** - Utility-first CSS framework
-- **Framer Motion** - Animation library
-- **Lucide React** - Icon library
-
-### Deployment
-- **Vercel** - Frontend and backend deployment
-- **Firebase Hosting** - Alternative hosting option
-
-## 📋 Prerequisites
-
-- Node.js (v16 or higher)
-- npm or yarn
-- MongoDB Atlas account
-- Firebase project
-
-## 🔧 Installation
-
-### Backend Setup
-
-1. **Navigate to backend directory:**
-   ```bash
-   cd backend
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment variables:**
-   Create a `.env` file in the `backend` directory with the following variables:
-
-   ```env
-   PORT=5000
-   MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/nedaas?retryWrites=true&w=majority
-   FIREBASE_PROJECT_ID=your-project-id
-   FIREBASE_CLIENT_EMAIL=your-service-account-email
-   FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY\n-----END PRIVATE KEY-----\n"
-   ```
-
-   For detailed Firebase setup instructions, refer to `backend/SETUP.md`.
-
-4. **Start the backend server:**
-   ```bash
-   npm run dev  # Development mode with nodemon
-   # or
-   npm start    # Production mode
-   ```
-
-### Frontend Setup
-
-1. **Navigate to frontend directory:**
-   ```bash
-   cd frontend
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Configure environment variables:**
-   Create a `.env` file in the `frontend` directory:
-
-   ```env
-   VITE_FIREBASE_API_KEY=your-api-key
-   VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
-   VITE_FIREBASE_PROJECT_ID=your-project-id
-   VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
-   VITE_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
-   VITE_FIREBASE_APP_ID=your-app-id
-   VITE_API_BASE_URL=http://localhost:5000/api  # For local development
-   ```
-
-4. **Start the development server:**
-   ```bash
-   npm run dev
-   ```
-
-5. **Build for production:**
-   ```bash
-   npm run build
-   npm run preview  # Preview production build
-   ```
-
-## 🚀 Usage
-
-1. **Access the application:**
-   - Frontend: http://localhost:5173
-   - Backend API: http://localhost:5000
-
-2. **User Roles and Dashboards:**
-   - **Director**: Conference management and calendar events
-   - **Advisor**: Guidance and oversight
-   - **Lead**: Publication leadership
-   - **Member**: Research contributions
-   - **Admin**: Full system administration
-
-3. **Key Workflows:**
-   - Register/Login with Firebase authentication
-   - Access role-specific dashboard
-   - Manage conferences, publications, and users based on permissions
-
-## 📁 Project Structure
-
-```
-NEDAAS-React/
-├── backend/
-│   ├── middleware/
-│   ├── models/
-│   │   ├── Author.js
-│   │   ├── Conference.js
-│   │   ├── DirectorCalendarEvent.js
-│   │   ├── Publication.js
-│   │   └── User.js
-│   ├── routes/
-│   │   ├── adminRoutes.js
-│   │   ├── authRoutes.js
-│   │   ├── directorRoutes.js
-│   │   ├── leadPublicationRoutes.js
-│   │   ├── leadRoutes.js
-│   │   └── publicationRoutes.js
-│   ├── firebaseAdmin.js
-│   ├── server.js
-│   └── package.json
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── api/
-│   │   ├── Auth/
-│   │   ├── components/
-│   │   ├── context/
-│   │   ├── pages/
-│   │   │   └── dashboards/
-│   │   ├── App.jsx
-│   │   ├── firebase.js
-│   │   └── main.jsx
-│   ├── vite.config.js
-│   └── package.json
-└── README.md
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📝 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 📞 Support
-
-For support, please contact the development team or create an issue in the repository.
-
-## 🔄 Deployment
-
-### Vercel Deployment
-1. Connect your GitHub repository to Vercel
-2. Configure environment variables in Vercel dashboard
-3. Deploy automatically on push to main branch
-
-### Firebase Hosting (Alternative)
-1. Build the frontend: `npm run build`
-2. Install Firebase CLI: `npm install -g firebase-tools`
-3. Initialize Firebase: `firebase init`
-4. Deploy: `firebase deploy`
+- **Live Website**: [https://www.nedaas.org](https://www.nedaas.org)
+- **Frontend Repository**: [https://github.com/MahdiHassanGo/NEDAAS-React](https://github.com/MahdiHassanGo/NEDAAS-React)
+- **Backend Repository**: [https://github.com/MahdiHassanGo/NEDAAS-backend](https://github.com/MahdiHassanGo/NEDAAS-backend)
+- **Backend API Base URL**: [https://nedaas-backend.vercel.app](https://nedaas-backend.vercel.app)
 
 ---
 
-**Note:** Ensure all environment variables are properly configured before deployment. Refer to `backend/SETUP.md` for detailed Firebase and MongoDB setup instructions.
+## Features
+
+- **Public Lab Showcase**: Research themes, team directory, founding members (`/founding-members`), searchable/filterable publications (`/publications` & `/publications/[id]`), and SEO (`sitemap.xml`, `robots.txt`, JSON-LD).
+- **Role-Based Dashboards**: Protected portals for **Member**, **Lead**, **Advisor**, **Director**, and **Admin** (`/dashboard/*`) backed by Firebase Authentication (`idToken`) and backend RBAC.
+- **Security Hardening**: Strict Content-Security-Policy (`connect-src` scoped to the backend API and Firebase), HSTS, `X-Frame-Options: DENY`, `safeUrl` `http(s)` URL validation, and `lucide-react` UI icons.
+
+---
+
+## Tech Stack
+
+- **Framework**: Next.js 16.5 (App Router, Turbopack), React 19, TypeScript
+- **Styling & UI**: Tailwind CSS, Framer Motion, Lucide React
+- **Auth**: Firebase Authentication (`firebase/auth`)
+- **Validation & Testing**: Zod, `tsc --noEmit`, ESLint 9 (`eslint-config-next`), Node `node:test`
+
+---
+
+## Local Development
+
+```bash
+cd frontend
+npm install
+```
+
+Create `frontend/.env.local` with your Firebase client config and backend API URL:
+
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=your-api-key
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
+NEXT_PUBLIC_FIREBASE_APP_ID=your-app-id
+NEXT_PUBLIC_API_BASE_URL=https://nedaas-backend.vercel.app
+```
+
+Run checks and development server:
+
+```bash
+npm run dev        # http://localhost:3000
+npm run typecheck  # TypeScript check
+npm run lint       # ESLint check
+npm test           # Security & URL unit tests
+npm run build      # Production build
+```
+
+---
+
+## Project Structure
+
+```text
+NEDAAS-React/
+├── AGENTS.md                   # Repo split rules (frontend -> NEDAAS-React, backend -> NEDAAS-backend)
+├── frontend/                   # Next.js TypeScript application (Vercel Root Directory)
+│   ├── src/
+│   │   ├── app/                # App Router pages, metadata, icon.png, robots.ts, sitemap.ts
+│   │   ├── components/         # Navbar, Layout, HomeClient, InitialLoader, ProtectedRoute, etc.
+│   │   ├── context/            # AuthContext (Firebase client session)
+│   │   └── lib/                # api.ts, firebase.ts, safeUrl.ts, validators.ts
+│   ├── public/Images/          # Static lab & team images
+│   ├── tests/                  # Unit tests (security.test.ts)
+│   └── next.config.ts          # CSP headers, AVIF/WebP image optimization
+└── README.md
+```
+
+---
+
+## Deployment & Repository Split
+
+- **Frontend (`NEDAAS-React`)** deploys directly to **Vercel** (`Root Directory: frontend`, Framework: `Next.js`) whenever pushed to `https://github.com/MahdiHassanGo/NEDAAS-React` (`main`).
+- **Backend (`NEDAAS-backend`)** is maintained separately at `https://github.com/MahdiHassanGo/NEDAAS-backend` (`backend/` locally, ignored by `NEDAAS-React`) and deployed at `https://nedaas-backend.vercel.app`.
