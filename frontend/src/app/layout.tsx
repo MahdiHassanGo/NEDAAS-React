@@ -39,7 +39,6 @@ export const metadata: Metadata = {
   authors: [{ name: "Md. Mortuza Ahmmed" }],
   robots: { index: true, follow: true },
   alternates: { canonical: "https://www.nedaas.org/" },
-  icons: { icon: "/Images/logo.png" },
   openGraph: {
     type: "website",
     locale: "en_US",
