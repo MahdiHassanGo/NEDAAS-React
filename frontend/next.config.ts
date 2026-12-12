@@ -1,6 +1,22 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+const DEFAULT_API_BASE = "https://nedaas-backend.vercel.app";
+const configuredApiBase = (
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  process.env.VITE_API_BASE_URL ||
+  DEFAULT_API_BASE
+).trim();
+
+function getOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return DEFAULT_API_BASE;
+  }
+}
+
+const apiOrigin = getOrigin(configuredApiBase);
 
 const cspHeader = [
   "default-src 'self'",
@@ -8,7 +24,7 @@ const cspHeader = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com",
+  `connect-src 'self' ${apiOrigin} https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com`,
   "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -46,6 +62,7 @@ const nextConfig: NextConfig = {
       process.env.NEXT_PUBLIC_FIREBASE_APP_ID ||
       process.env.VITE_FIREBASE_APP_ID ||
       "",
+    NEXT_PUBLIC_API_BASE_URL: configuredApiBase || DEFAULT_API_BASE,
   },
   async headers() {
     return [

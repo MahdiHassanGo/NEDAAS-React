@@ -34,6 +34,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "")
   .filter(Boolean);
 
 const DEFAULT_ORIGINS = [
+  "http://localhost:3000",
   "http://localhost:5173",
   "https://nedaas-bf431.web.app",
   "https://nedaas-bf431.firebaseapp.com",

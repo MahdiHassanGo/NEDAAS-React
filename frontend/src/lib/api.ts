@@ -1,3 +1,19 @@
+import { safeUrl } from "./safeUrl";
+
+const DEFAULT_API_BASE = "https://nedaas-backend.vercel.app";
+
+export function resolveApiUrl(
+  path: string,
+  baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL
+): string {
+  const safeBase = (safeUrl(baseUrl) || DEFAULT_API_BASE).replace(/\/+$/, "");
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${safeBase}${normalizedPath}`;
+}
+
 export type UserRole = "member" | "lead" | "advisor" | "director" | "admin";
 
 export interface UserDto {
@@ -89,7 +105,7 @@ export async function apiFetch<T>(
   options: RequestInit = {},
   idToken?: string | null
 ): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiUrl(path), {
     ...options,
     headers: {
       "Content-Type": "application/json",

@@ -9,6 +9,7 @@ import {
   stripDangerousKeys,
 } from "../src/lib/validators";
 import { checkRateLimit } from "../src/lib/rateLimit";
+import { resolveApiUrl } from "../src/lib/api";
 
 test("safeUrl allows only http and https protocols", () => {
   assert.equal(safeUrl("https://nedaas.org/paper"), "https://nedaas.org/paper");
@@ -88,4 +89,19 @@ test("checkRateLimit enforces per-scope IP threshold", () => {
   assert.equal(r1.allowed, true);
   assert.equal(r2.allowed, true);
   assert.equal(r3.allowed, false);
+});
+
+test("resolveApiUrl defaults to nedaas-backend and rejects non-http base overrides", () => {
+  assert.equal(
+    resolveApiUrl("/api/publications", undefined),
+    "https://nedaas-backend.vercel.app/api/publications"
+  );
+  assert.equal(
+    resolveApiUrl("api/auth/login", "https://nedaas-backend.vercel.app/"),
+    "https://nedaas-backend.vercel.app/api/auth/login"
+  );
+  assert.equal(
+    resolveApiUrl("/api/publications", "javascript:alert(1)"),
+    "https://nedaas-backend.vercel.app/api/publications"
+  );
 });
