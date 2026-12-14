@@ -4,6 +4,10 @@ import { jsonError, requireAuth } from "@/lib/auth";
 import {
   objectIdSchema,
   optionalEmailSchema,
+  optionalHttpUrlSchema,
+  optionalOrcidSchema,
+  optionalPhotoUrlSchema,
+  optionalScholarSchema,
   parseJsonBody,
 } from "@/lib/validators";
 import { Author } from "@/models/Author";
@@ -14,6 +18,13 @@ const updateAdminAuthorSchema = z
     name: z.string().trim().min(1, "Author name cannot be empty").max(100).optional(),
     email: optionalEmailSchema,
     affiliation: z.string().trim().max(200).optional(),
+    photoUrl: optionalPhotoUrlSchema,
+    scholarLink: optionalScholarSchema,
+    linkedinUrl: optionalHttpUrlSchema,
+    researchGateUrl: optionalHttpUrlSchema,
+    orcidUrl: optionalOrcidSchema,
+    websiteUrl: optionalHttpUrlSchema,
+    bio: z.string().trim().max(2000).optional(),
     leadId: z.union([z.literal(""), objectIdSchema]).nullable().optional(),
   })
   .strict();
@@ -29,7 +40,7 @@ export async function PUT(
   const idCheck = objectIdSchema.safeParse(id);
   if (!idCheck.success) return jsonError("Invalid ID format", 400);
 
-  const parsed = await parseJsonBody(req, updateAdminAuthorSchema);
+  const parsed = await parseJsonBody(req, updateAdminAuthorSchema, 260_000);
   if (!parsed.ok) return jsonError(parsed.message, parsed.status);
 
   const d = parsed.data;
@@ -38,6 +49,15 @@ export async function PUT(
       ...(d.name !== undefined && { name: d.name }),
       ...(d.email !== undefined && { email: d.email }),
       ...(d.affiliation !== undefined && { affiliation: d.affiliation }),
+      ...(d.photoUrl !== undefined && { photoUrl: d.photoUrl }),
+      ...(d.scholarLink !== undefined && { scholarLink: d.scholarLink }),
+      ...(d.linkedinUrl !== undefined && { linkedinUrl: d.linkedinUrl }),
+      ...(d.researchGateUrl !== undefined && {
+        researchGateUrl: d.researchGateUrl,
+      }),
+      ...(d.orcidUrl !== undefined && { orcidUrl: d.orcidUrl }),
+      ...(d.websiteUrl !== undefined && { websiteUrl: d.websiteUrl }),
+      ...(d.bio !== undefined && { bio: d.bio }),
     };
 
     if (d.leadId !== undefined) {

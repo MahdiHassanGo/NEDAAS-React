@@ -8,7 +8,10 @@ import { User, type IUser, type UserRole } from "@/models/User";
 export { enforceRateLimit, jsonError };
 
 export const USER_PUBLIC_FIELDS =
-  "email displayName role mobile studentId studentEmail lead";
+  "_id email displayName role mobile studentId studentEmail lead designation teamGroup displayOrder showOnHomepage isFoundingMember affiliation bio researchInterests photoUrl scholarLink linkedinUrl researchGateUrl orcidUrl websiteUrl publicEmail";
+
+export const PUBLIC_PROFILE_FIELDS =
+  "_id displayName designation teamGroup displayOrder showOnHomepage isFoundingMember affiliation bio researchInterests photoUrl scholarLink linkedinUrl researchGateUrl orcidUrl websiteUrl publicEmail role lead";
 
 export function getRootAdminEmail(): string {
   return (process.env.ROOT_ADMIN_EMAIL || "mahdiasif78@gmail.com")
@@ -52,9 +55,9 @@ export async function resolveAndSyncUser(
   }
 
   if (
+    !user.displayName &&
     typeof name === "string" &&
-    name.trim() &&
-    user.displayName !== name.trim()
+    name.trim()
   ) {
     user.displayName = name.trim().slice(0, 100);
     changed = true;

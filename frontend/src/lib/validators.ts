@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { safeUrl } from "./safeUrl";
+import { safePhotoUrl, safeUrl } from "./safeUrl";
 
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 const DOI_RE = /^10\.\d{4,9}\/[-._;()/:A-Za-z0-9]+$/;
+const SCHOLAR_ID_RE = /^[A-Za-z0-9_-]{6,40}$/;
+const ORCID_ID_RE = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/i;
 
 export const objectIdSchema = z
   .string()
@@ -29,6 +31,101 @@ export const httpUrlSchema = z
 export const optionalHttpUrlSchema = z
   .union([z.literal(""), httpUrlSchema])
   .optional();
+
+export const optionalPhotoUrlSchema = z
+  .string()
+  .trim()
+  .max(250_000)
+  .refine(
+    (v) => v === "" || safePhotoUrl(v) !== null,
+    "Photo must be an uploaded image, /Images/... path, or http(s) URL"
+  )
+  .optional();
+
+export function normalizeScholarUrl(
+  raw: unknown
+): { valid: true; value: string } | { valid: false; message: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { valid: true, value: "" };
+  }
+  if (typeof raw !== "string") {
+    return { valid: false, message: "Scholar profile must be a string" };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true, value: "" };
+  const url = safeUrl(trimmed);
+  if (url) return { valid: true, value: url.slice(0, 500) };
+  if (SCHOLAR_ID_RE.test(trimmed)) {
+    return {
+      valid: true,
+      value: `https://scholar.google.com/citations?user=${encodeURIComponent(trimmed)}`,
+    };
+  }
+  return {
+    valid: false,
+    message: "Enter a valid Google Scholar ID or http(s) URL",
+  };
+}
+
+export function normalizeOrcidUrl(
+  raw: unknown
+): { valid: true; value: string } | { valid: false; message: string } {
+  if (raw === undefined || raw === null || raw === "") {
+    return { valid: true, value: "" };
+  }
+  if (typeof raw !== "string") {
+    return { valid: false, message: "ORCID must be a string" };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true, value: "" };
+  const url = safeUrl(trimmed);
+  if (url) return { valid: true, value: url.slice(0, 500) };
+  if (ORCID_ID_RE.test(trimmed)) {
+    return { valid: true, value: `https://orcid.org/${trimmed.toUpperCase()}` };
+  }
+  return { valid: false, message: "Enter a valid ORCID ID or http(s) URL" };
+}
+
+export const optionalScholarSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((val, ctx) => {
+    const res = normalizeScholarUrl(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: "custom", message: res.message });
+      return z.NEVER;
+    }
+    return res.value;
+  })
+  .optional();
+
+export const optionalOrcidSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((val, ctx) => {
+    const res = normalizeOrcidUrl(val);
+    if (!res.valid) {
+      ctx.addIssue({ code: "custom", message: res.message });
+      return z.NEVER;
+    }
+    return res.value;
+  })
+  .optional();
+
+export const teamGroupSchema = z.enum([
+  "director",
+  "deputy_director",
+  "advisor",
+  "lead",
+  "associate",
+  "hrm",
+  "pr",
+  "it",
+  "member",
+  "none",
+]);
 
 export const roleSchema = z.enum([
   "member",
@@ -68,7 +165,12 @@ export function validateAuthorsPayload(
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return { valid: false, message: "At least one author is required" };
     }
-    const sanitized: Array<{ name: string; scholarLink: string }> = [];
+    const sanitized: Array<{
+      name: string;
+      scholarLink: string;
+      userId?: string;
+      authorId?: string;
+    }> = [];
     for (const item of parsed) {
       if (
         !item ||
@@ -79,16 +181,26 @@ export function validateAuthorsPayload(
         return { valid: false, message: "Each author must have a valid name" };
       }
       const rawLink = (item as { scholarLink?: unknown }).scholarLink;
-      const scholarLink = typeof rawLink === "string" ? rawLink.trim() : "";
-      if (scholarLink && !safeUrl(scholarLink)) {
+      const scholarCheck = normalizeScholarUrl(
+        typeof rawLink === "string" ? rawLink : ""
+      );
+      if (!scholarCheck.valid) {
         return {
           valid: false,
-          message: "Author scholarLink must be a valid http(s) URL",
+          message: scholarCheck.message,
         };
       }
+      const rawUserId = (item as { userId?: unknown }).userId;
+      const rawAuthorId = (item as { authorId?: unknown }).authorId;
       sanitized.push({
         name: (item as { name: string }).name.trim().slice(0, 120),
-        scholarLink: scholarLink.slice(0, 500),
+        scholarLink: scholarCheck.value,
+        ...(typeof rawUserId === "string" && OBJECT_ID_RE.test(rawUserId)
+          ? { userId: rawUserId }
+          : {}),
+        ...(typeof rawAuthorId === "string" && OBJECT_ID_RE.test(rawAuthorId)
+          ? { authorId: rawAuthorId }
+          : {}),
       });
     }
     return { valid: true, value: JSON.stringify(sanitized) };

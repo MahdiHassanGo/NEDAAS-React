@@ -32,7 +32,7 @@ export default function ProtectedRoute({
 
   if (loading || !firebaseUser) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-deepTeal">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-ink">
         Loading...
       </div>
     );
@@ -44,7 +44,7 @@ export default function ProtectedRoute({
     (!role || !allowedRoles.includes(role))
   ) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-deepTeal">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-ink">
         Loading...
       </div>
     );

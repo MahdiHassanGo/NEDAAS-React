@@ -32,6 +32,8 @@ interface AuthContextValue {
   authError: string | null;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  updateBackendUser: (user: UserDto) => void;
   isAdmin: boolean;
 }
 
@@ -130,6 +132,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    if (!firebaseUser) return;
+    const idToken = await firebaseUser.getIdToken();
+    const currentUser = await getCurrentUser(idToken);
+    setBackendUser(currentUser);
+    setRole(currentUser?.role || null);
+  }, [firebaseUser]);
+
+  const updateBackendUser = useCallback((user: UserDto) => {
+    setBackendUser(user);
+    setRole(user.role || null);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       firebaseUser,
@@ -139,9 +154,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authError,
       loginWithGoogle,
       logout,
+      refreshProfile,
+      updateBackendUser,
       isAdmin: role === "admin",
     }),
-    [firebaseUser, backendUser, role, loading, authError, loginWithGoogle, logout]
+    [
+      firebaseUser,
+      backendUser,
+      role,
+      loading,
+      authError,
+      loginWithGoogle,
+      logout,
+      refreshProfile,
+      updateBackendUser,
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

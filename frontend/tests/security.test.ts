@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { z } from "zod";
-import { safeUrl } from "../src/lib/safeUrl";
+import { safePhotoUrl, safeUrl } from "../src/lib/safeUrl";
 import {
   authorsPayloadSchema,
+  normalizeOrcidUrl,
+  normalizeScholarUrl,
   objectIdSchema,
   parseJsonBody,
   stripDangerousKeys,
@@ -104,4 +106,22 @@ test("resolveApiUrl defaults to nedaas-backend and rejects non-http base overrid
     resolveApiUrl("/api/publications", "javascript:alert(1)"),
     "https://nedaas-backend.vercel.app/api/publications"
   );
+});
+
+test("normalizeScholarUrl, normalizeOrcidUrl, and safePhotoUrl protect against XSS", () => {
+  assert.deepEqual(normalizeScholarUrl("qc6CJjYAAAAJ"), {
+    valid: true,
+    value: "https://scholar.google.com/citations?user=qc6CJjYAAAAJ",
+  });
+  assert.equal(normalizeScholarUrl("javascript:alert(1)").valid, false);
+  assert.deepEqual(normalizeOrcidUrl("0000-0002-1825-0097"), {
+    valid: true,
+    value: "https://orcid.org/0000-0002-1825-0097",
+  });
+  assert.equal(normalizeOrcidUrl("not-an-orcid").valid, false);
+  assert.equal(safePhotoUrl("/Images/Leader.png"), "/Images/Leader.png");
+  assert.equal(safePhotoUrl("/Images/../secret.png"), null);
+  assert.equal(safePhotoUrl("javascript:alert(1)"), null);
+  assert.equal(safePhotoUrl("data:image/jpeg;base64,/9j/4AAQ"), "data:image/jpeg;base64,/9j/4AAQ");
+  assert.equal(safePhotoUrl("data:image/svg+xml;base64,PHN2Zz4="), null);
 });

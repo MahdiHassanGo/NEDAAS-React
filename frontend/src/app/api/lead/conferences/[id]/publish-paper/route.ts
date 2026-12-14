@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError, requireAuth } from "@/lib/auth";
 import { safeUrl } from "@/lib/safeUrl";
+import { syncAuthorsFromPublicationPayload } from "@/lib/teamDirectory";
 import {
   authorsPayloadSchema,
   doiOrUrlSchema,
@@ -72,10 +73,15 @@ export async function POST(
     const cleanTag = tag || "Conference";
     const cleanLinkLabel = linkLabel || "View article";
 
+    const syncedAuthors = await syncAuthorsFromPublicationPayload(
+      authors,
+      auth.user._id
+    );
+
     const publication = await Publication.create({
       meta: cleanMeta,
       title,
-      authors,
+      authors: syncedAuthors,
       description,
       tag: cleanTag,
       link: resolvedLink,
@@ -86,7 +92,7 @@ export async function POST(
 
     conf.paper = {
       title,
-      authors,
+      authors: syncedAuthors,
       description,
       doi: cleanDoi,
       meta: cleanMeta,

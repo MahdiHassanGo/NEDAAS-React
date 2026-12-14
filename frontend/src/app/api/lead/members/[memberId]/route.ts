@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError, requireAuth } from "@/lib/auth";
-import { objectIdSchema, parseJsonBody } from "@/lib/validators";
+import {
+  objectIdSchema,
+  optionalScholarSchema,
+  parseJsonBody,
+} from "@/lib/validators";
 import { User } from "@/models/User";
 
 const updateMemberSchema = z
@@ -10,6 +14,9 @@ const updateMemberSchema = z
     mobile: z.string().trim().max(20).optional(),
     studentId: z.string().trim().max(50).optional(),
     studentEmail: z.string().trim().max(200).optional(),
+    scholarLink: optionalScholarSchema,
+    designation: z.string().trim().max(120).optional(),
+    affiliation: z.string().trim().max(500).optional(),
   })
   .strict();
 
@@ -27,7 +34,15 @@ export async function PUT(
   const parsed = await parseJsonBody(req, updateMemberSchema);
   if (!parsed.ok) return jsonError(parsed.message, parsed.status);
 
-  const { displayName, mobile, studentId, studentEmail } = parsed.data;
+  const {
+    displayName,
+    mobile,
+    studentId,
+    studentEmail,
+    scholarLink,
+    designation,
+    affiliation,
+  } = parsed.data;
 
   try {
     const member = await User.findOneAndUpdate(
@@ -37,9 +52,14 @@ export async function PUT(
         ...(mobile !== undefined && { mobile }),
         ...(studentId !== undefined && { studentId }),
         ...(studentEmail !== undefined && { studentEmail }),
+        ...(scholarLink !== undefined && { scholarLink }),
+        ...(designation !== undefined && { designation }),
+        ...(affiliation !== undefined && { affiliation }),
       },
       { new: true }
-    ).select("displayName email mobile studentId studentEmail");
+    ).select(
+      "displayName email mobile studentId studentEmail scholarLink designation affiliation"
+    );
 
     if (!member) return jsonError("Member not found or not under this lead", 404);
     return NextResponse.json(member);

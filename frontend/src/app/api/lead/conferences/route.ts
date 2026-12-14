@@ -27,8 +27,8 @@ export async function GET(req: Request) {
 
   try {
     const confs = await Conference.find({})
-      .populate("authors", "displayName email")
-      .populate("extraAuthors", "name email affiliation")
+      .populate("authors", "displayName email scholarLink")
+      .populate("extraAuthors", "name email affiliation scholarLink")
       .populate("lead", "displayName email")
       .sort({ createdAt: -1 });
     return NextResponse.json(confs);
@@ -66,8 +66,8 @@ export async function POST(req: Request) {
     });
 
     const populated = await Conference.findById(conf._id)
-      .populate("authors", "displayName email")
-      .populate("extraAuthors", "name email affiliation")
+      .populate("authors", "displayName email scholarLink")
+      .populate("extraAuthors", "name email affiliation scholarLink")
       .populate("lead", "displayName email");
 
     return NextResponse.json(populated, { status: 201 });

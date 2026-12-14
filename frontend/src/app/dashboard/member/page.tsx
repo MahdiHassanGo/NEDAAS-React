@@ -1,37 +1,78 @@
 "use client";
 
+import Link from "next/link";
+import { useState } from "react";
+import { LayoutDashboard, UserCircle, Users } from "lucide-react";
+import { DashboardShell } from "@/components/DashboardShell";
 import Layout from "@/components/Layout";
+import { ProfileEditor } from "@/components/ProfileEditor";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { Card } from "@/components/ui/Card";
 import { useAuth } from "@/context/AuthContext";
 
 export default function MemberDashboardPage() {
   const { backendUser } = useAuth();
+  const [activeSection, setActiveSection] = useState("profile");
 
   return (
     <ProtectedRoute>
-      <Layout>
-        <div className="p-6 md:p-8 bg-slate-50 min-h-[calc(100vh-4rem)]">
-          <h1 className="text-3xl font-bold text-deepTeal mb-4">
-            Member Dashboard
-          </h1>
+      <Layout fullWidth>
+        <DashboardShell
+          title="Member Panel"
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+          items={[
+            { id: "profile", label: "My Profile", icon: UserCircle },
+            { id: "overview", label: "Team Overview", icon: LayoutDashboard },
+          ]}
+        >
+          {activeSection === "profile" && <ProfileEditor />}
 
-          {backendUser?.lead && (
-            <div className="mb-4 bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-              <h2 className="text-lg font-semibold text-deepTeal mb-1">
-                Your Lead
-              </h2>
-              <div className="text-sm text-gray-700">
-                {backendUser.lead.displayName || backendUser.lead.email}
+          {activeSection === "overview" && (
+            <section className="space-y-6">
+              <div>
+                <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                  Member Dashboard
+                </h1>
+                <p className="mt-1 text-sm text-inkSecondary">
+                  View your assigned team lead and lab details.
+                </p>
               </div>
-              <div className="text-xs text-gray-600">{backendUser.lead.email}</div>
-              {backendUser.lead.mobile && (
-                <div className="text-xs text-gray-600">
-                  Mobile: {backendUser.lead.mobile}
-                </div>
+
+              {backendUser?.lead ? (
+                <Card className="max-w-lg p-6">
+                  <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
+                    <Users className="h-4 w-4 text-midTeal dark:text-accentTeal" strokeWidth={1.75} />
+                    <span>Your Research Lead</span>
+                  </div>
+                  <div className="text-base font-semibold text-ink">
+                    {backendUser.lead.displayName || backendUser.lead.email}
+                  </div>
+                  <div className="mt-1 text-xs text-inkSecondary">
+                    {backendUser.lead.email}
+                  </div>
+                  {backendUser.lead.mobile && (
+                    <div className="mt-1 text-xs text-inkMuted">
+                      Mobile: {backendUser.lead.mobile}
+                    </div>
+                  )}
+                  <Link
+                    href={`/profile/${backendUser.lead._id}`}
+                    className="mt-4 inline-block text-xs font-semibold text-midTeal hover:underline dark:text-accentTeal"
+                  >
+                    View Lead Profile →
+                  </Link>
+                </Card>
+              ) : (
+                <Card className="max-w-lg p-6">
+                  <p className="text-sm text-inkSecondary">
+                    You are not currently assigned under a research lead.
+                  </p>
+                </Card>
               )}
-            </div>
+            </section>
           )}
-        </div>
+        </DashboardShell>
       </Layout>
     </ProtectedRoute>
   );

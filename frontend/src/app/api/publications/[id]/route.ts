@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { enforceRateLimit, jsonError } from "@/lib/rateLimit";
+import { enrichAuthorsString } from "@/lib/teamDirectory";
 import { objectIdSchema } from "@/lib/validators";
+import { Author } from "@/models/Author";
 import { Publication } from "@/models/Publication";
+import { User } from "@/models/User";
 
 export async function GET(
   req: Request,
@@ -19,13 +22,22 @@ export async function GET(
 
   try {
     await connectDB();
-    const pub = await Publication.findOne({
-      _id: idCheck.data,
-      status: "approved",
-    }).select("-createdBy");
+    const [pub, users, authors] = await Promise.all([
+      Publication.findOne({
+        _id: idCheck.data,
+        status: "approved",
+      })
+        .select("-createdBy")
+        .lean(),
+      User.find({}, "_id displayName scholarLink").lean(),
+      Author.find({}, "_id name scholarLink").lean(),
+    ]);
 
     if (!pub) return jsonError("Publication not found or not approved", 404);
-    return NextResponse.json(pub);
+    return NextResponse.json({
+      ...pub,
+      authors: enrichAuthorsString(pub.authors, users, authors),
+    });
   } catch (err) {
     console.error("Get publication detail error:", err instanceof Error ? err.message : "unknown");
     return jsonError("Failed to fetch publication details", 500);

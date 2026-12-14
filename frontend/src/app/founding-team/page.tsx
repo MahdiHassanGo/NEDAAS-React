@@ -1,5 +1,5 @@
-import { FoundingMembersView } from "@/components/FoundingMembersView";
+import FoundingMembersPage from "@/app/founding-members/page";
 
-export default function FoundingTeamPage() {
-  return <FoundingMembersView />;
-}
+export const revalidate = 60;
+
+export default FoundingMembersPage;

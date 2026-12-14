@@ -1,4 +1,17 @@
 import { safeUrl } from "./safeUrl";
+import type {
+  PublicProfileDto,
+  TeamDirectoryResponse,
+  TeamGroup,
+  UserRole,
+} from "./teamDefaults";
+
+export type {
+  PublicProfileDto,
+  TeamDirectoryResponse,
+  TeamGroup,
+  TeamGroupsDto,
+} from "./teamDefaults";
 
 const DEFAULT_API_BASE = "https://nedaas-backend.vercel.app";
 
@@ -14,7 +27,7 @@ export function resolveApiUrl(
   return `${safeBase}${normalizedPath}`;
 }
 
-export type UserRole = "member" | "lead" | "advisor" | "director" | "admin";
+export type { UserRole };
 
 export interface UserDto {
   _id: string;
@@ -24,6 +37,21 @@ export interface UserDto {
   mobile?: string;
   studentId?: string;
   studentEmail?: string;
+  designation?: string;
+  teamGroup?: TeamGroup;
+  displayOrder?: number;
+  showOnHomepage?: boolean;
+  isFoundingMember?: boolean;
+  affiliation?: string;
+  bio?: string;
+  researchInterests?: string[];
+  photoUrl?: string;
+  scholarLink?: string;
+  linkedinUrl?: string;
+  researchGateUrl?: string;
+  orcidUrl?: string;
+  websiteUrl?: string;
+  publicEmail?: string;
   lead?: {
     _id: string;
     displayName?: string;
@@ -37,7 +65,41 @@ export interface AuthorDto {
   name: string;
   email?: string;
   affiliation?: string;
+  photoUrl?: string;
+  scholarLink?: string;
+  linkedinUrl?: string;
+  researchGateUrl?: string;
+  orcidUrl?: string;
+  websiteUrl?: string;
+  bio?: string;
   lead?: { _id: string; displayName?: string; email: string } | null;
+}
+
+export interface AuthorDirectoryDto {
+  key: string;
+  source: "user" | "author";
+  userId?: string;
+  authorId?: string;
+  name: string;
+  affiliation: string;
+  designation: string;
+  bio?: string;
+  photoUrl?: string;
+  scholarLink: string;
+  linkedinUrl?: string;
+  researchGateUrl?: string;
+}
+
+export interface ProfileDetailResponse {
+  profile: PublicProfileDto;
+  publications: PublicationDto[];
+  teamMembers: Array<{
+    _id: string;
+    displayName: string;
+    designation: string;
+    photoUrl: string;
+    scholarLink: string;
+  }>;
 }
 
 export interface PublicationDto {
@@ -148,6 +210,45 @@ export function getCurrentUser(idToken: string) {
   );
 }
 
+export function updateMyProfile(
+  idToken: string,
+  data: Partial<{
+    displayName: string;
+    designation: string;
+    affiliation: string;
+    bio: string;
+    researchInterests: string[] | string;
+    photoUrl: string;
+    scholarLink: string;
+    linkedinUrl: string;
+    researchGateUrl: string;
+    orcidUrl: string;
+    websiteUrl: string;
+    publicEmail: string;
+    mobile: string;
+    studentId: string;
+    studentEmail: string;
+  }>
+) {
+  return apiFetch<UserDto>(
+    "/api/auth/me",
+    { method: "PUT", credentials: "include", body: JSON.stringify(data) },
+    idToken
+  );
+}
+
+// ---------- PUBLIC TEAM & PROFILES ----------
+export function getPublicTeam() {
+  return apiFetch<TeamDirectoryResponse>("/api/team", { method: "GET" });
+}
+
+export function getPublicProfile(profileId: string) {
+  return apiFetch<ProfileDetailResponse>(
+    `/api/profiles/${encodeURIComponent(profileId)}`,
+    { method: "GET" }
+  );
+}
+
 // ---------- PUBLIC PUBLICATIONS ----------
 export function getPublicationsPublic() {
   return apiFetch<PublicationDto[]>("/api/publications", { method: "GET" });
@@ -175,11 +276,38 @@ export function updateUserRole(idToken: string, userId: string, role: UserRole) 
 
 export function createManualUser(
   idToken: string,
-  userData: { email: string; displayName?: string; role: UserRole }
+  userData: {
+    email?: string;
+    displayName?: string;
+    role: UserRole;
+    scholarLink?: string;
+    linkedinUrl?: string;
+    researchGateUrl?: string;
+    orcidUrl?: string;
+    websiteUrl?: string;
+    publicEmail?: string;
+    designation?: string;
+    teamGroup?: TeamGroup;
+    displayOrder?: number;
+    showOnHomepage?: boolean;
+    isFoundingMember?: boolean;
+    affiliation?: string;
+    bio?: string;
+    researchInterests?: string[] | string;
+    photoUrl?: string;
+  }
 ) {
   return apiFetch<UserDto>(
     "/api/admin/users/manual",
     { method: "POST", body: JSON.stringify(userData) },
+    idToken
+  );
+}
+
+export function deleteUser(idToken: string, userId: string) {
+  return apiFetch<{ message: string }>(
+    `/api/admin/users/${userId}`,
+    { method: "DELETE" },
     idToken
   );
 }
@@ -194,11 +322,61 @@ export function updateUser(
     studentId: string;
     studentEmail: string;
     role: UserRole;
+    designation: string;
+    teamGroup: TeamGroup;
+    displayOrder: number;
+    showOnHomepage: boolean;
+    isFoundingMember: boolean;
+    affiliation: string;
+    bio: string;
+    researchInterests: string[] | string;
+    photoUrl: string;
+    scholarLink: string;
+    linkedinUrl: string;
+    researchGateUrl: string;
+    orcidUrl: string;
+    websiteUrl: string;
+    publicEmail: string;
   }>
 ) {
   return apiFetch<UserDto>(
     `/api/admin/users/${userId}`,
     { method: "PUT", body: JSON.stringify(data) },
+    idToken
+  );
+}
+
+export function syncDefaultTeamProfiles(idToken: string) {
+  return apiFetch<{
+    created: number;
+    updated: number;
+    total: number;
+    publicationsScanned?: number;
+    publicationsUpdated?: number;
+    authorsCreated?: number;
+  }>("/api/admin/teams/sync-defaults", { method: "POST" }, idToken);
+}
+
+export function syncAuthorsFromPublications(idToken: string) {
+  return apiFetch<{
+    publicationsScanned: number;
+    publicationsUpdated: number;
+    authorsCreated: number;
+  }>("/api/admin/authors/sync-from-publications", { method: "POST" }, idToken);
+}
+
+export function getAdminAuthorDirectory(idToken: string) {
+  return apiFetch<AuthorDirectoryDto[]>(
+    "/api/admin/authors/directory",
+    { method: "GET" },
+    idToken
+  );
+}
+
+export function getLeadAuthorDirectory(idToken: string) {
+  return apiFetch<AuthorDirectoryDto[]>(
+    "/api/lead/authors/directory",
+    { method: "GET" },
     idToken
   );
 }

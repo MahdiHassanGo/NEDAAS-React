@@ -9,13 +9,13 @@ export default function Layout({
   fullWidth?: boolean;
 }) {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-canvas text-ink">
       <Navbar />
       <main
         className={
           fullWidth
-            ? "w-full pt-16 sm:pt-20"
-            : "mx-auto max-w-6xl px-4 pt-20 pb-10"
+            ? "w-full pt-20"
+            : "mx-auto max-w-7xl px-4 pt-24 pb-10 sm:px-6 lg:px-8"
         }
       >
         {children}

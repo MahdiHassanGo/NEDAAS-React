@@ -2,7 +2,11 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LogIn } from "lucide-react";
 import Layout from "@/components/Layout";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { useAuth } from "@/context/AuthContext";
 import type { UserRole } from "@/lib/api";
 
@@ -73,36 +77,34 @@ function LoginInner() {
   }, [loading, firebaseUser, role, router, searchParams]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
-      <div className="bg-white shadow-lg rounded-2xl p-8 max-w-md w-full">
-        <h1 className="text-2xl font-bold text-deepTeal mb-4 text-center">
+    <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4">
+      <Card className="w-full max-w-md p-8">
+        <h1 className="mb-2 text-center text-2xl font-bold text-ink">
           NEDAAS Lab Login
         </h1>
-        <p className="text-gray-600 text-center mb-6">
-          Sign in to access your dashboard.
+        <p className="mb-6 text-center text-sm text-inkSecondary">
+          Sign in with your authorized Google account to manage your profile and dashboard.
         </p>
 
         {displayMessage && (
-          <div
-            className={`mb-4 px-4 py-2 rounded-lg text-sm ${
-              displayType === "success"
-                ? "bg-green-50 text-green-700 border border-green-200"
-                : "bg-red-50 text-red-700 border border-red-200"
-            }`}
-          >
-            {displayMessage}
+          <div className="mb-4">
+            <Alert tone={displayType === "success" ? "success" : "error"}>
+              {displayMessage}
+            </Alert>
           </div>
         )}
 
-        <button
-          type="button"
+        <Button
           onClick={handleGoogleLogin}
           disabled={loading}
-          className="w-full px-4 py-2 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white font-medium hover:shadow-lg transition-shadow disabled:opacity-60"
+          size="lg"
+          pill
+          className="w-full"
         >
-          {loading ? "Logging in..." : "Continue with Google"}
-        </button>
-      </div>
+          <LogIn className="h-4 w-4" strokeWidth={1.75} />
+          <span>{loading ? "Logging in..." : "Continue with Google"}</span>
+        </Button>
+      </Card>
     </div>
   );
 }
@@ -112,7 +114,7 @@ export default function LoginPage() {
     <Layout>
       <Suspense
         fallback={
-          <div className="min-h-screen flex items-center justify-center bg-slate-50 text-deepTeal">
+          <div className="flex min-h-[60vh] items-center justify-center text-ink">
             Loading...
           </div>
         }

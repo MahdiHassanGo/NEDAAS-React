@@ -1,14 +1,46 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
+import {
+  BookUser,
+  Calendar,
+  ClipboardCheck,
+  FilePlus2,
+  GraduationCap,
+  RefreshCw,
+  Trash2,
+  Upload,
+  UserCheck,
+  UserCircle,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import { DashboardShell } from "@/components/DashboardShell";
 import Layout from "@/components/Layout";
+import { ProfileEditor } from "@/components/ProfileEditor";
+import {
+  PublicationAuthorsEditor,
+  parseAuthorsToRows,
+  serializeAuthorRows,
+  type AuthorRowInput,
+} from "@/components/PublicationAuthorsEditor";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { AuthorsList } from "@/components/AuthorsList";
+import { ResearcherSocialLogos } from "@/components/SocialBrandIcons";
+import { Alert } from "@/components/ui/Alert";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { FieldLabel, Input, Select, Textarea } from "@/components/ui/FormField";
 import { useAuth } from "@/context/AuthContext";
 import {
   getAllUsers,
   updateUserRole,
   createManualUser,
+  deleteUser,
   createPublication,
   getAllPublications,
   updatePublicationStatus,
@@ -26,22 +58,75 @@ import {
   createAuthorByAdmin,
   updateAuthorByAdmin,
   deleteAuthorByAdmin,
+  getAdminAuthorDirectory,
+  syncAuthorsFromPublications,
+  syncDefaultTeamProfiles,
+  type AuthorDirectoryDto,
   type AuthorDto,
   type ConferenceDto,
   type PublicationDto,
+  type TeamGroup,
   type TeamGroupDto,
   type UserDto,
   type UserRole,
 } from "@/lib/api";
+import { resizePhotoFileToDataUrl } from "@/lib/photoUpload";
+import { TEAM_GROUPS } from "@/lib/teamDefaults";
 import { safeUrl } from "@/lib/safeUrl";
 
 const ROLES: UserRole[] = ["member", "lead", "advisor", "director", "admin"];
 const ROOT_ADMIN_EMAIL = "mahdiasif78@gmail.com";
 
-interface AuthorRowInput {
-  name: string;
-  scholarLink: string;
-}
+const TEAM_GROUP_LABELS: Record<TeamGroup, string> = {
+  director: "Lab Director",
+  deputy_director: "Deputy Director",
+  advisor: "Senior Researcher / Advisor",
+  lead: "Research Lead",
+  associate: "Research Associate",
+  hrm: "Operations — HRM & Events",
+  pr: "Operations — Public Relations",
+  it: "Operations — IT",
+  member: "Lab Member",
+  none: "Hidden from Homepage",
+};
+
+const EMPTY_USER_FORM = {
+  displayName: "",
+  email: "",
+  mobile: "",
+  studentId: "",
+  studentEmail: "",
+  role: "member" as UserRole,
+  designation: "",
+  teamGroup: "none" as TeamGroup,
+  displayOrder: 100,
+  showOnHomepage: true,
+  isFoundingMember: false,
+  affiliation: "",
+  bio: "",
+  researchInterests: "",
+  photoUrl: "",
+  scholarLink: "",
+  linkedinUrl: "",
+  researchGateUrl: "",
+  orcidUrl: "",
+  websiteUrl: "",
+  publicEmail: "",
+};
+
+const EMPTY_AUTHOR_FORM = {
+  name: "",
+  email: "",
+  affiliation: "",
+  bio: "",
+  photoUrl: "",
+  scholarLink: "",
+  linkedinUrl: "",
+  researchGateUrl: "",
+  orcidUrl: "",
+  websiteUrl: "",
+  leadId: "",
+};
 
 interface ConfEditState {
   name?: string;
@@ -66,23 +151,15 @@ export default function AdminDashboardPage() {
   const [manualEmail, setManualEmail] = useState("");
   const [manualName, setManualName] = useState("");
   const [manualRole, setManualRole] = useState<UserRole>("member");
+  const [manualDesignation, setManualDesignation] = useState("");
+  const [manualTeamGroup, setManualTeamGroup] = useState<TeamGroup>("none");
+  const [manualScholarLink, setManualScholarLink] = useState("");
+  const [syncingDefaults, setSyncingDefaults] = useState(false);
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
-  const [editingUserForm, setEditingUserForm] = useState<{
-    displayName: string;
-    email: string;
-    mobile: string;
-    studentId: string;
-    studentEmail: string;
-    role: UserRole;
-  }>({
-    displayName: "",
-    email: "",
-    mobile: "",
-    studentId: "",
-    studentEmail: "",
-    role: "member",
-  });
+  const [editingUserForm, setEditingUserForm] = useState(EMPTY_USER_FORM);
+  const [userModalError, setUserModalError] = useState<string | null>(null);
+  const [syncingPublications, setSyncingPublications] = useState(false);
   const [userEditLoading, setUserEditLoading] = useState(false);
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
 
@@ -104,44 +181,9 @@ export default function AdminDashboardPage() {
 
   const [pubAuthors, setPubAuthors] = useState<AuthorRowInput[]>([
     { name: "", scholarLink: "" },
-    { name: "", scholarLink: "" },
-    { name: "", scholarLink: "" },
-    { name: "", scholarLink: "" },
-    { name: "", scholarLink: "" },
   ]);
   const [editAuthors, setEditAuthors] = useState<AuthorRowInput[]>([]);
-
-  const handleAddMorePubAuthor = () => {
-    setPubAuthors((prev) => [...prev, { name: "", scholarLink: "" }]);
-  };
-
-  const handlePubAuthorChange = (
-    index: number,
-    field: keyof AuthorRowInput,
-    value: string
-  ) => {
-    setPubAuthors((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
-    });
-  };
-
-  const handleAddMoreEditAuthor = () => {
-    setEditAuthors((prev) => [...prev, { name: "", scholarLink: "" }]);
-  };
-
-  const handleEditAuthorChange = (
-    index: number,
-    field: keyof AuthorRowInput,
-    value: string
-  ) => {
-    setEditAuthors((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
-    });
-  };
+  const [authorDirectory, setAuthorDirectory] = useState<AuthorDirectoryDto[]>([]);
 
   const [publications, setPublications] = useState<PublicationDto[]>([]);
   const [publicationsLoading, setPublicationsLoading] = useState(true);
@@ -211,12 +253,7 @@ export default function AdminDashboardPage() {
   const [allAuthorsLoading, setAllAuthorsLoading] = useState(true);
   const [allAuthorsError, setAllAuthorsError] = useState<string | null>(null);
 
-  const [authorForm, setAuthorForm] = useState({
-    name: "",
-    email: "",
-    affiliation: "",
-    leadId: "",
-  });
+  const [authorForm, setAuthorForm] = useState(EMPTY_AUTHOR_FORM);
   const [authorSaving, setAuthorSaving] = useState(false);
   const [authorMessage, setAuthorMessage] = useState<string | null>(null);
   const [authorError, setAuthorError] = useState<string | null>(null);
@@ -298,8 +335,12 @@ export default function AdminDashboardPage() {
       setAllAuthorsLoading(true);
       setAllAuthorsError(null);
       const idToken = await firebaseUser.getIdToken();
-      const data = await getAllAuthors(idToken);
+      const [data, dir] = await Promise.all([
+        getAllAuthors(idToken),
+        getAdminAuthorDirectory(idToken).catch(() => []),
+      ]);
       setAllAuthors(data);
+      setAuthorDirectory(dir);
     } catch (err) {
       console.error("Failed to load authors:", err);
       setAllAuthorsError(
@@ -310,13 +351,30 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const refreshAuthorDirectory = async () => {
+    if (!firebaseUser) return;
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const dir = await getAdminAuthorDirectory(idToken);
+      setAuthorDirectory(dir);
+    } catch {
+      // ignore non-fatal directory fetch
+    }
+  };
+
   useEffect(() => {
     if (!firebaseUser) return;
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) return;
-      if (activeSection === "addUser") refreshUsers();
-      if (activeSection === "reviewPublication") refreshPublications();
+      if (activeSection === "addUser" || activeSection === "meetTeam") {
+        refreshUsers();
+      }
+      if (activeSection === "addPublication") refreshAuthorDirectory();
+      if (activeSection === "reviewPublication") {
+        refreshPublications();
+        refreshAuthorDirectory();
+      }
       if (activeSection === "manageConferences") {
         refreshTeams();
         refreshAllConferences();
@@ -364,11 +422,17 @@ export default function AdminDashboardPage() {
         email: manualEmail.trim(),
         displayName: manualName.trim() || undefined,
         role: manualRole,
+        designation: manualDesignation.trim() || undefined,
+        teamGroup: manualTeamGroup,
+        scholarLink: manualScholarLink.trim() || undefined,
       });
       setUserActionMessage("User added/updated successfully");
       setManualEmail("");
       setManualName("");
       setManualRole("member");
+      setManualDesignation("");
+      setManualTeamGroup("none");
+      setManualScholarLink("");
       await refreshUsers();
     } catch (err) {
       console.error("Failed to add user:", err);
@@ -376,6 +440,81 @@ export default function AdminDashboardPage() {
         "Failed to add user: " + (err instanceof Error ? err.message : "")
       );
     }
+  };
+
+  const handleSyncDefaults = async () => {
+    if (!firebaseUser) return;
+    try {
+      setSyncingDefaults(true);
+      setUserActionMessage(null);
+      const idToken = await firebaseUser.getIdToken();
+      const res = await syncDefaultTeamProfiles(idToken);
+      const pubPart =
+        res.publicationsScanned !== undefined
+          ? ` Mapped ${res.publicationsUpdated || 0}/${res.publicationsScanned} publications (${res.authorsCreated || 0} author profiles created).`
+          : "";
+      setUserActionMessage(
+        `Team sync complete: ${res.created} created, ${res.updated} updated (${res.total} homepage profiles active).${pubPart}`
+      );
+      await Promise.all([
+        refreshUsers(),
+        refreshAllAuthors(),
+        refreshAuthorDirectory(),
+        refreshPublications(),
+      ]);
+    } catch (err) {
+      setUserActionMessage(
+        "Failed to sync default team: " + (err instanceof Error ? err.message : "")
+      );
+    } finally {
+      setSyncingDefaults(false);
+    }
+  };
+
+  const handleSyncPublicationsToAuthors = async () => {
+    if (!firebaseUser) return;
+    try {
+      setSyncingPublications(true);
+      setAuthorError(null);
+      setAuthorMessage(null);
+      const idToken = await firebaseUser.getIdToken();
+      const res = await syncAuthorsFromPublications(idToken);
+      setAuthorMessage(
+        `Mapped ${res.publicationsUpdated} of ${res.publicationsScanned} existing publications and created ${res.authorsCreated} author profile(s).`
+      );
+      await Promise.all([
+        refreshAllAuthors(),
+        refreshAuthorDirectory(),
+        refreshPublications(),
+        refreshUsers(),
+      ]);
+    } catch (err) {
+      setAuthorError(
+        err instanceof Error ? err.message : "Failed to map existing publications"
+      );
+    } finally {
+      setSyncingPublications(false);
+    }
+  };
+
+  const startCreateTeamMember = (defaultGroup: TeamGroup = "member") => {
+    setEditingUserId(null);
+    setEditingUserForm({
+      ...EMPTY_USER_FORM,
+      teamGroup: defaultGroup,
+      role:
+        defaultGroup === "director" || defaultGroup === "deputy_director"
+          ? "director"
+          : defaultGroup === "advisor"
+            ? "advisor"
+            : defaultGroup === "lead"
+              ? "lead"
+              : "member",
+      showOnHomepage: defaultGroup !== "none",
+    });
+    setUserModalError(null);
+    setUserActionMessage(null);
+    setIsUserModalOpen(true);
   };
 
   const startEditUser = (u: UserDto) => {
@@ -387,56 +526,131 @@ export default function AdminDashboardPage() {
       studentId: u.studentId || "",
       studentEmail: u.studentEmail || "",
       role: u.role || "member",
+      designation: u.designation || "",
+      teamGroup: u.teamGroup || "none",
+      displayOrder: typeof u.displayOrder === "number" ? u.displayOrder : 100,
+      showOnHomepage: u.showOnHomepage !== false,
+      isFoundingMember: Boolean(u.isFoundingMember),
+      affiliation: u.affiliation || "",
+      bio: u.bio || "",
+      researchInterests: (u.researchInterests || []).join(", "),
+      photoUrl: u.photoUrl || "",
+      scholarLink: u.scholarLink || "",
+      linkedinUrl: u.linkedinUrl || "",
+      researchGateUrl: u.researchGateUrl || "",
+      orcidUrl: u.orcidUrl || "",
+      websiteUrl: u.websiteUrl || "",
+      publicEmail: u.publicEmail || "",
     });
+    setUserModalError(null);
     setUserActionMessage(null);
     setIsUserModalOpen(true);
   };
 
   const cancelEditUser = () => {
     setEditingUserId(null);
+    setUserModalError(null);
     setIsUserModalOpen(false);
-    setEditingUserForm({
-      displayName: "",
-      email: "",
-      mobile: "",
-      studentId: "",
-      studentEmail: "",
-      role: "member",
-    });
+    setEditingUserForm(EMPTY_USER_FORM);
   };
 
   const handleEditUserChange = (
-    field: keyof typeof editingUserForm,
-    value: string
+    field: keyof typeof EMPTY_USER_FORM,
+    value: string | number | boolean
   ) => {
     setEditingUserForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSaveUserEdit = async (u: UserDto) => {
+  const handleUserModalPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUserModalError(null);
+      const dataUrl = await resizePhotoFileToDataUrl(file);
+      handleEditUserChange("photoUrl", dataUrl);
+    } catch (err) {
+      setUserModalError(
+        err instanceof Error ? err.message : "Failed to process image"
+      );
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleSaveUserModal = async (e: FormEvent) => {
+    e.preventDefault();
     if (!firebaseUser) return;
     try {
       setUserEditLoading(true);
+      setUserModalError(null);
       setUserActionMessage(null);
       const idToken = await firebaseUser.getIdToken();
-      await updateUser(idToken, u._id, {
-        displayName: editingUserForm.displayName,
-        email: editingUserForm.email,
-        mobile: editingUserForm.mobile,
-        studentId: editingUserForm.studentId,
-        studentEmail: editingUserForm.studentEmail,
+
+      const payload = {
+        displayName: editingUserForm.displayName.trim(),
+        email: editingUserForm.email.trim() || undefined,
         role: editingUserForm.role,
-      });
-      setUserActionMessage("User updated successfully.");
+        designation: editingUserForm.designation,
+        teamGroup: editingUserForm.teamGroup,
+        displayOrder: Number(editingUserForm.displayOrder) || 100,
+        showOnHomepage: editingUserForm.showOnHomepage,
+        isFoundingMember: editingUserForm.isFoundingMember,
+        affiliation: editingUserForm.affiliation,
+        bio: editingUserForm.bio,
+        researchInterests: editingUserForm.researchInterests,
+        photoUrl: editingUserForm.photoUrl,
+        scholarLink: editingUserForm.scholarLink,
+        linkedinUrl: editingUserForm.linkedinUrl,
+        researchGateUrl: editingUserForm.researchGateUrl,
+        orcidUrl: editingUserForm.orcidUrl,
+        websiteUrl: editingUserForm.websiteUrl,
+        publicEmail: editingUserForm.publicEmail,
+      };
+
+      if (editingUserId) {
+        await updateUser(idToken, editingUserId, {
+          ...payload,
+          mobile: editingUserForm.mobile,
+          studentId: editingUserForm.studentId,
+          studentEmail: editingUserForm.studentEmail,
+        });
+        setUserActionMessage("Profile updated successfully.");
+      } else {
+        if (!payload.displayName && !payload.email) {
+          throw new Error("Please enter at least a Name or Email.");
+        }
+        await createManualUser(idToken, payload);
+        setUserActionMessage("Team member added successfully.");
+      }
+
       setEditingUserId(null);
       setIsUserModalOpen(false);
-      await refreshUsers();
+      await Promise.all([refreshUsers(), refreshAuthorDirectory()]);
     } catch (err) {
-      console.error("Failed to update user:", err);
-      setUserActionMessage(
-        "Failed to update user: " + (err instanceof Error ? err.message : "")
+      console.error("Failed to save user/team member:", err);
+      setUserModalError(
+        err instanceof Error ? err.message : "Failed to save profile"
       );
     } finally {
       setUserEditLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (u: UserDto) => {
+    if (!firebaseUser) return;
+    try {
+      setUserActionMessage(null);
+      const idToken = await firebaseUser.getIdToken();
+      await deleteUser(idToken, u._id);
+      setUserActionMessage(
+        `Removed "${u.displayName || u.email}" from database.`
+      );
+      await Promise.all([refreshUsers(), refreshAuthorDirectory()]);
+    } catch (err) {
+      setUserActionMessage(
+        "Failed to remove profile: " +
+          (err instanceof Error ? err.message : "")
+      );
     }
   };
 
@@ -464,7 +678,7 @@ export default function AdminDashboardPage() {
 
       await createPublication(idToken, {
         ...pubForm,
-        authors: JSON.stringify(activeAuthors),
+        authors: serializeAuthorRows(activeAuthors),
       });
 
       setPubMessage("Publication added and approved successfully.");
@@ -480,13 +694,8 @@ export default function AdminDashboardPage() {
         publisher: "Other",
         scopusIndexed: false,
       });
-      setPubAuthors([
-        { name: "", scholarLink: "" },
-        { name: "", scholarLink: "" },
-        { name: "", scholarLink: "" },
-        { name: "", scholarLink: "" },
-        { name: "", scholarLink: "" },
-      ]);
+      setPubAuthors([{ name: "", scholarLink: "" }]);
+      await Promise.all([refreshAuthorDirectory(), refreshAllAuthors()]);
     } catch (err) {
       console.error("Failed to add publication:", err);
       setPubError(err instanceof Error ? err.message : "Failed to add publication");
@@ -530,25 +739,7 @@ export default function AdminDashboardPage() {
       linkLabel: pub.linkLabel || "View article",
     });
 
-    let parsedAuthors: AuthorRowInput[] = [];
-    try {
-      if (pub.authors && pub.authors.trim().startsWith("[")) {
-        parsedAuthors = JSON.parse(pub.authors) as AuthorRowInput[];
-      } else if (pub.authors) {
-        parsedAuthors = pub.authors
-          .split(",")
-          .map((name) => ({ name: name.trim(), scholarLink: "" }));
-      }
-    } catch {
-      parsedAuthors = pub.authors
-        ? pub.authors.split(",").map((name) => ({ name: name.trim(), scholarLink: "" }))
-        : [];
-    }
-
-    while (parsedAuthors.length < 5) {
-      parsedAuthors.push({ name: "", scholarLink: "" });
-    }
-    setEditAuthors(parsedAuthors);
+    setEditAuthors(parseAuthorsToRows(pub.authors));
     setReviewMessage(null);
     setPublicationsError(null);
   };
@@ -580,12 +771,16 @@ export default function AdminDashboardPage() {
 
       await updatePublication(idToken, editingPub._id, {
         ...editForm,
-        authors: JSON.stringify(activeAuthors),
+        authors: serializeAuthorRows(activeAuthors),
       });
 
       setReviewMessage("Publication updated successfully.");
       setEditingPub(null);
-      await refreshPublications();
+      await Promise.all([
+        refreshPublications(),
+        refreshAuthorDirectory(),
+        refreshAllAuthors(),
+      ]);
     } catch (err) {
       console.error("Failed to update publication:", err);
       setPublicationsError(
@@ -888,9 +1083,9 @@ export default function AdminDashboardPage() {
       const idToken = await firebaseUser.getIdToken();
       await createAuthorByAdmin(idToken, authorForm);
       setAuthorMessage("Author created successfully!");
-      setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
+      setAuthorForm(EMPTY_AUTHOR_FORM);
       setShowAuthorForm(false);
-      await refreshAllAuthors();
+      await Promise.all([refreshAllAuthors(), refreshAuthorDirectory()]);
     } catch (err) {
       console.error("Failed to create author:", err);
       setAuthorError(err instanceof Error ? err.message : "Failed to create author");
@@ -910,10 +1105,14 @@ export default function AdminDashboardPage() {
       const idToken = await firebaseUser.getIdToken();
       await updateAuthorByAdmin(idToken, editingAuthorId, authorForm);
       setAuthorMessage("Author updated successfully!");
-      setAuthorForm({ name: "", email: "", affiliation: "", leadId: "" });
+      setAuthorForm(EMPTY_AUTHOR_FORM);
       setEditingAuthorId(null);
       setShowAuthorForm(false);
-      await refreshAllAuthors();
+      await Promise.all([
+        refreshAllAuthors(),
+        refreshAuthorDirectory(),
+        refreshPublications(),
+      ]);
     } catch (err) {
       console.error("Failed to update author:", err);
       setAuthorError(err instanceof Error ? err.message : "Failed to update author");
@@ -941,307 +1140,497 @@ export default function AdminDashboardPage() {
   return (
     <ProtectedRoute allowedRoles={["admin"]}>
       <Layout>
-        <div className="flex min-h-[calc(100vh-4rem)] pt-4">
-          <div className="group relative">
-            <div className="h-full bg-deepTeal text-white w-16 group-hover:w-64 transition-all duration-300 flex flex-col py-6 overflow-hidden">
-              <div className="px-4 mb-8 whitespace-nowrap">
-                <span className="hidden group-hover:inline font-semibold text-lg">
-                  Admin Panel
-                </span>
-                <span className="inline group-hover:hidden font-semibold text-xl">
-                  A
-                </span>
+        <DashboardShell
+          title="Admin Panel"
+          items={[
+            { id: "addUser", label: "Add User", icon: UserPlus },
+            { id: "meetTeam", label: "Meet the Team", icon: UserCheck },
+            { id: "addPublication", label: "Add Publication", icon: FilePlus2 },
+            { id: "reviewPublication", label: "Review Publication", icon: ClipboardCheck },
+            { id: "manageConferences", label: "Manage Conferences", icon: Calendar },
+            { id: "manageAuthors", label: "Manage Authors", icon: BookUser },
+            { id: "reviewInformation", label: "Manage Team", icon: Users },
+            { id: "profile", label: "My Profile", icon: UserCircle },
+          ]}
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+        >
+          {activeSection === "profile" && <ProfileEditor />}
+
+          {activeSection === "meetTeam" && (
+            <section>
+              <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                    Meet the Team
+                  </h1>
+                  <p className="mt-1 text-sm text-inkSecondary">
+                    Add, edit, upload portraits, or remove anyone shown in the homepage Meet the Team directory. Changes also feed the central author picker across all publications.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    pill
+                    onClick={handleSyncDefaults}
+                    disabled={syncingDefaults}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${syncingDefaults ? "animate-spin" : ""}`}
+                      strokeWidth={1.75}
+                    />
+                    {syncingDefaults ? "Syncing..." : "Sync Default Team & Map Papers"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    pill
+                    onClick={() => startCreateTeamMember("member")}
+                  >
+                    <UserPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Add Team Member
+                  </Button>
+                </div>
               </div>
 
-              {[
-                { id: "addUser", label: "Add User" },
-                { id: "addPublication", label: "Add Publication" },
-                { id: "reviewPublication", label: "Review Publication" },
-                { id: "manageConferences", label: "Manage Conferences" },
-                { id: "manageAuthors", label: "Manage Authors" },
-                { id: "reviewInformation", label: "Manage Team" },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveSection(item.id)}
-                  className={`flex items-center gap-3 px-4 py-2 text-sm whitespace-nowrap transition-colors ${
-                    activeSection === item.id
-                      ? "bg-white/15 font-semibold"
-                      : "hover:bg-white/10"
-                  }`}
+              {userActionMessage && (
+                <Alert tone="info" className="mb-4">
+                  {userActionMessage}
+                </Alert>
+              )}
+
+              {usersLoading && (
+                <div className="text-sm text-inkMuted">Loading team members...</div>
+              )}
+
+              {!usersLoading && (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {[...users]
+                    .filter((u) => u.teamGroup !== "none" || u.showOnHomepage !== false)
+                    .sort((a, b) => (a.displayOrder ?? 100) - (b.displayOrder ?? 100))
+                    .map((u) => {
+                      const isRootAdmin = u.email === ROOT_ADMIN_EMAIL;
+                      const groupKey: TeamGroup = u.teamGroup || "none";
+                      const label = u.displayName || u.email || "Unnamed Member";
+                      return (
+                        <Card key={u._id} className="flex flex-col gap-3 p-4">
+                          <div className="flex items-start gap-3">
+                            <Avatar
+                              src={u.photoUrl}
+                              name={label}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  href={`/profile/${u._id}`}
+                                  className="truncate text-sm font-semibold text-ink hover:text-midTeal dark:hover:text-accentTeal"
+                                >
+                                  {label}
+                                </Link>
+                              </div>
+                              <div className="text-xs font-medium text-midTeal dark:text-accentTeal">
+                                {u.designation || u.role || "member"}
+                              </div>
+                              <div className="mt-1 flex flex-wrap gap-1.5">
+                                <Badge tone="neutral">
+                                  {TEAM_GROUP_LABELS[groupKey] || TEAM_GROUP_LABELS.none}
+                                </Badge>
+                                {u.isFoundingMember && (
+                                  <Badge tone="info">Founding</Badge>
+                                )}
+                                {u.showOnHomepage === false && (
+                                  <Badge tone="warning">Hidden</Badge>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {u.affiliation && (
+                            <p className="line-clamp-2 text-xs text-inkMuted">
+                              {u.affiliation}
+                            </p>
+                          )}
+
+                          {u.bio && (
+                            <p className="line-clamp-2 text-xs text-inkSecondary">
+                              {u.bio}
+                            </p>
+                          )}
+
+                          <ResearcherSocialLogos
+                            links={{
+                              scholarLink: u.scholarLink,
+                              linkedinUrl: u.linkedinUrl,
+                              researchGateUrl: u.researchGateUrl,
+                            }}
+                            variant="icon"
+                          />
+
+                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+                            <Link
+                              href={`/profile/${u._id}`}
+                              className="text-xs font-medium text-midTeal hover:underline dark:text-accentTeal"
+                            >
+                              View Profile →
+                            </Link>
+                            <div className="flex gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => startEditUser(u)}
+                              >
+                                Edit
+                              </Button>
+                              {!isRootAdmin && (
+                                <Button
+                                  variant="danger"
+                                  size="xs"
+                                  onClick={() => handleDeleteUser(u)}
+                                  title="Delete team member"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === "addUser" && (
+            <section>
+              <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                    User Management
+                  </h1>
+                  <p className="mt-1 text-sm text-inkSecondary">
+                    View registered users, manage roles, assign homepage teams,
+                    or sync the default NEDAAS directory into the database.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  pill
+                  onClick={handleSyncDefaults}
+                  disabled={syncingDefaults}
                 >
-                  <span className="w-2 h-2 rounded-full bg-accentTeal" />
-                  <span className="hidden group-hover:inline">{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${syncingDefaults ? "animate-spin" : ""}`}
+                    strokeWidth={1.75}
+                  />
+                  {syncingDefaults ? "Syncing..." : "Sync Lab Team to DB"}
+                </Button>
+              </div>
 
-          <div className="flex-1 p-6 md:p-8 bg-slate-50">
-            {activeSection === "addUser" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  User Management
-                </h1>
-                <p className="text-gray-700 mb-6">
-                  View registered users, change their roles, or manually add users
-                  by email.
-                </p>
+              {userActionMessage && (
+                <Alert tone="info" className="mb-4">
+                  {userActionMessage}
+                </Alert>
+              )}
 
-                {userActionMessage && (
-                  <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-midTeal/10 text-midTeal border border-midTeal/30">
-                    {userActionMessage}
+              <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+                <Card className="p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h2 className="text-lg font-semibold text-ink">
+                      Registered Users
+                    </h2>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      pill
+                      onClick={refreshUsers}
+                    >
+                      Refresh
+                    </Button>
                   </div>
-                )}
 
-                <div className="grid lg:grid-cols-[2fr_1fr] gap-6">
-                  <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                    <div className="flex items-center justify-between mb-4">
-                      <h2 className="text-xl font-semibold text-deepTeal">
-                        Registered Users
-                      </h2>
-                      <button
-                        type="button"
-                        onClick={refreshUsers}
-                        className="text-xs px-3 py-1 rounded-full border border-midTeal text-midTeal hover:bg-midTeal hover:text-white transition-colors"
-                      >
-                        Refresh
-                      </button>
+                  {usersLoading && (
+                    <div className="mt-3 text-sm text-inkMuted">
+                      Loading users...
                     </div>
+                  )}
+                  {usersError && !usersLoading && (
+                    <Alert tone="error" className="mt-3">
+                      {usersError}
+                    </Alert>
+                  )}
 
-                    {usersLoading && (
-                      <div className="text-gray-500 text-sm mt-3">
-                        Loading users...
-                      </div>
-                    )}
-                    {usersError && !usersLoading && (
-                      <div className="text-red-600 text-sm mt-3">{usersError}</div>
-                    )}
+                  {!usersLoading && !usersError && (
+                    <div className="mt-4 overflow-x-auto">
+                      <table className="min-w-full text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-hairline text-xs uppercase tracking-wider text-inkMuted">
+                            <th className="py-2.5 pr-4 font-semibold">Email</th>
+                            <th className="py-2.5 pr-4 font-semibold">
+                              Profile
+                            </th>
+                            <th className="py-2.5 pr-4 font-semibold">Role</th>
+                            <th className="py-2.5 font-semibold">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {users.map((u) => {
+                            const isRootAdmin = u.email === ROOT_ADMIN_EMAIL;
+                            const validScholar = safeUrl(u.scholarLink);
 
-                    {!usersLoading && !usersError && (
-                      <div className="mt-4 overflow-x-auto">
-                        <table className="min-w-full text-left text-sm">
-                          <thead>
-                            <tr className="border-b border-gray-200">
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Email
-                              </th>
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Name
-                              </th>
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Current Role
-                              </th>
-                              <th className="py-2 font-semibold text-gray-700">
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {users.map((u) => {
-                              const isRootAdmin = u.email === ROOT_ADMIN_EMAIL;
-
-                              return (
-                                <tr key={u._id} className="border-b border-gray-100">
-                                  <td className="py-2 pr-4 text-xs md:text-sm">
-                                    {u.email}
-                                  </td>
-                                  <td className="py-2 pr-4 text-xs md:text-sm">
+                            return (
+                              <tr
+                                key={u._id}
+                                className="border-b border-hairline/70 align-top"
+                              >
+                                <td className="py-3 pr-4 text-xs text-inkSecondary md:text-sm">
+                                  <div>{u.email}</div>
+                                  {u.teamGroup && u.teamGroup !== "none" && (
+                                    <Badge tone="neutral" className="mt-1">
+                                      {u.teamGroup}
+                                    </Badge>
+                                  )}
+                                </td>
+                                <td className="py-3 pr-4 text-xs md:text-sm">
+                                  <div className="font-medium text-ink">
                                     {u.displayName || "—"}
-                                  </td>
-                                  <td className="py-2 pr-4 text-xs md:text-sm capitalize">
-                                    {isRootAdmin ? (
-                                      <span className="inline-flex items-center gap-1">
-                                        <span>admin</span>
-                                        <span className="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 border border-yellow-300">
-                                          locked
-                                        </span>
-                                      </span>
-                                    ) : (
-                                      u.role || "member"
-                                    )}
-                                  </td>
-                                  <td className="py-2">
-                                    <div className="flex flex-wrap gap-1">
-                                      {ROLES.map((r) => {
-                                        const isCurrent = u.role === r;
-                                        const disabled =
-                                          isRootAdmin && r !== "admin";
-
-                                        return (
-                                          <button
-                                            key={r}
-                                            type="button"
-                                            onClick={() =>
-                                              !disabled &&
-                                              handleRoleChange(u._id, r)
-                                            }
-                                            disabled={disabled}
-                                            className={`px-2 py-1 rounded-full text-xs border ${
-                                              disabled
-                                                ? "border-gray-300 text-gray-400 cursor-not-allowed opacity-60"
-                                                : isCurrent
-                                                ? "bg-midTeal text-white border-midTeal"
-                                                : "border-midTeal/40 text-midTeal hover:bg-midTeal/10"
-                                            }`}
-                                          >
-                                            {r}
-                                          </button>
-                                        );
-                                      })}
-
-                                      <button
-                                        type="button"
-                                        onClick={() => startEditUser(u)}
-                                        className="px-2 py-1 rounded-full text-xs border border-slate-400 text-slate-700 hover:bg-slate-100"
-                                      >
-                                        Edit
-                                      </button>
+                                  </div>
+                                  {u.designation && (
+                                    <div className="text-xs text-inkMuted">
+                                      {u.designation}
                                     </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                            {users.length === 0 && (
-                              <tr>
-                                <td colSpan={4} className="py-4 text-gray-500 text-sm">
-                                  No users found yet.
+                                  )}
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                                    <Link
+                                      href={`/profile/${u._id}`}
+                                      className="font-medium text-midTeal hover:underline dark:text-accentTeal"
+                                    >
+                                      View profile
+                                    </Link>
+                                    {validScholar && (
+                                      <a
+                                        href={validScholar}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-inkSecondary hover:text-midTeal dark:hover:text-accentTeal"
+                                      >
+                                        <GraduationCap
+                                          className="h-3.5 w-3.5"
+                                          strokeWidth={1.75}
+                                        />
+                                        Scholar
+                                      </a>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-3 pr-4 text-xs capitalize text-ink md:text-sm">
+                                  {isRootAdmin ? (
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <span>admin</span>
+                                      <Badge tone="warning">locked</Badge>
+                                    </span>
+                                  ) : (
+                                    u.role || "member"
+                                  )}
+                                </td>
+                                <td className="py-3">
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {ROLES.map((r) => {
+                                      const isCurrent = u.role === r;
+                                      const disabled =
+                                        isRootAdmin && r !== "admin";
+
+                                      return (
+                                        <button
+                                          key={r}
+                                          type="button"
+                                          onClick={() =>
+                                            !disabled &&
+                                            handleRoleChange(u._id, r)
+                                          }
+                                          disabled={disabled}
+                                          className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                            disabled
+                                              ? "cursor-not-allowed border-hairline text-inkMuted opacity-55"
+                                              : isCurrent
+                                              ? "border-midTeal bg-midTeal text-white"
+                                              : "border-midTeal/35 text-midTeal hover:bg-midTeal/10 dark:text-accentTeal"
+                                          }`}
+                                        >
+                                          {r}
+                                        </button>
+                                      );
+                                    })}
+
+                                    <Button
+                                      variant="secondary"
+                                      size="xs"
+                                      pill
+                                      onClick={() => startEditUser(u)}
+                                    >
+                                      Edit
+                                    </Button>
+                                  </div>
                                 </td>
                               </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
+                            );
+                          })}
+                          {users.length === 0 && (
+                            <tr>
+                              <td
+                                colSpan={4}
+                                className="py-4 text-sm text-inkMuted"
+                              >
+                                No users found yet.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
 
-                  <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                    <h2 className="text-xl font-semibold text-deepTeal mb-3">
-                      Add User Manually
-                    </h2>
-                    <p className="text-xs text-gray-600 mb-4">
-                      Assign a role to an email even before they log in. When they
-                      sign in with this email, they will see the corresponding
-                      dashboard.
-                    </p>
-                    <form onSubmit={handleManualUserSubmit} className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Email
-                        </label>
-                        <input
-                          type="email"
-                          value={manualEmail}
-                          onChange={(e) => setManualEmail(e.target.value)}
-                          required
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Name (optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={manualName}
-                          onChange={(e) => setManualName(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Role
-                        </label>
-                        <select
-                          value={manualRole}
-                          onChange={(e) => setManualRole(e.target.value as UserRole)}
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="submit"
-                        className="w-full py-2 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white text-sm font-medium hover:shadow-lg transition-shadow"
-                      >
-                        Save User
-                      </button>
-                    </form>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {activeSection === "addPublication" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  Add Publication
-                </h1>
-                <p className="text-gray-700 mb-6">
-                  Add or update NEDAAS publications. Only admin-approved
-                  publications appear on the homepage.
-                </p>
-
-                {pubMessage && (
-                  <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                    {pubMessage}
-                  </div>
-                )}
-                {pubError && (
-                  <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {pubError}
-                  </div>
-                )}
-
-                <form
-                  onSubmit={handlePubSubmit}
-                  className="bg-white rounded-2xl shadow-md border border-gray-200 p-6 max-w-2xl space-y-4"
-                >
-                  <div className="grid md:grid-cols-3 gap-4">
+                <Card className="h-fit p-5">
+                  <h2 className="mb-2 text-lg font-semibold text-ink">
+                    Add User Manually
+                  </h2>
+                  <p className="mb-4 text-xs text-inkSecondary">
+                    Pre-provision an account with its role, homepage team
+                    group, and Google Scholar profile before first sign-in.
+                  </p>
+                  <form onSubmit={handleManualUserSubmit} className="space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Meta (e.g., 2023 • Journal)
-                      </label>
-                      <input
+                      <FieldLabel>Email *</FieldLabel>
+                      <Input
+                        type="email"
+                        value={manualEmail}
+                        onChange={(e) => setManualEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Name (optional)</FieldLabel>
+                      <Input
+                        type="text"
+                        value={manualName}
+                        onChange={(e) => setManualName(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Designation (optional)</FieldLabel>
+                      <Input
+                        type="text"
+                        placeholder="e.g., Research Lead, Lab Member"
+                        value={manualDesignation}
+                        onChange={(e) => setManualDesignation(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Homepage Team Group</FieldLabel>
+                      <Select
+                        value={manualTeamGroup}
+                        onChange={(e) =>
+                          setManualTeamGroup(e.target.value as TeamGroup)
+                        }
+                      >
+                        {TEAM_GROUPS.map((group) => (
+                          <option key={group} value={group}>
+                            {group}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div>
+                      <FieldLabel>Google Scholar URL or ID</FieldLabel>
+                      <Input
+                        type="text"
+                        placeholder="https://scholar.google.com/citations?user=... or ID"
+                        value={manualScholarLink}
+                        onChange={(e) => setManualScholarLink(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Role</FieldLabel>
+                      <Select
+                        value={manualRole}
+                        onChange={(e) =>
+                          setManualRole(e.target.value as UserRole)
+                        }
+                      >
+                        {ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <Button type="submit" pill className="w-full">
+                      Save User
+                    </Button>
+                  </form>
+                </Card>
+              </div>
+            </section>
+          )}
+
+          {activeSection === "addPublication" && (
+            <section>
+              <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                Add Publication
+              </h1>
+              <p className="mt-1 mb-6 text-sm text-inkSecondary">
+                Add or update NEDAAS publications. Pick existing lab researchers
+                or authors to reuse their saved Google Scholar profiles
+                automatically.
+              </p>
+
+              {pubMessage && (
+                <Alert tone="success" className="mb-4 max-w-4xl">
+                  {pubMessage}
+                </Alert>
+              )}
+              {pubError && (
+                <Alert tone="error" className="mb-4 max-w-4xl">
+                  {pubError}
+                </Alert>
+              )}
+
+              <Card className="max-w-4xl p-6 sm:p-7">
+                <form onSubmit={handlePubSubmit} className="space-y-5">
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <div>
+                      <FieldLabel>Meta (e.g., 2025 • Journal)</FieldLabel>
+                      <Input
                         type="text"
                         name="meta"
                         value={pubForm.meta}
                         onChange={handlePubChange}
                         required
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Quarter
-                      </label>
-                      <select
+                      <FieldLabel>Quarter</FieldLabel>
+                      <Select
                         name="quarter"
                         value={pubForm.quarter}
                         onChange={handlePubChange}
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                       >
                         <option value="Other">Other</option>
                         <option value="Q1">Q1</option>
                         <option value="Q2">Q2</option>
                         <option value="Q3">Q3</option>
                         <option value="Q4">Q4</option>
-                      </select>
+                      </Select>
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Publisher
-                      </label>
-                      <select
+                      <FieldLabel>Publisher</FieldLabel>
+                      <Select
                         name="publisher"
                         value={pubForm.publisher}
                         onChange={handlePubChange}
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                       >
                         <option value="Other">Other</option>
                         <option value="IEEE">IEEE</option>
@@ -1250,11 +1639,11 @@ export default function AdminDashboardPage() {
                         <option value="AIP">AIP</option>
                         <option value="Springer">Springer</option>
                         <option value="Taylor Francis">Taylor Francis</option>
-                      </select>
+                      </Select>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-700">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-inkSecondary">
                       <input
                         type="checkbox"
                         name="scopusIndexed"
@@ -1265,985 +1654,920 @@ export default function AdminDashboardPage() {
                             scopusIndexed: e.target.checked,
                           }))
                         }
-                        className="h-4 w-4 rounded border-gray-300 text-midTeal focus:ring-midTeal"
+                        className="h-4 w-4 rounded border-hairline text-midTeal focus:ring-midTeal"
                       />
                       Indexed in Scopus
                     </label>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Title
-                    </label>
-                    <input
+                    <FieldLabel>Title</FieldLabel>
+                    <Input
                       type="text"
                       name="title"
                       value={pubForm.title}
                       onChange={handlePubChange}
                       required
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-2">
-                      Authors (Enter up to 5 initially, or click &quot;+ Add More&quot; for additional authors)
-                    </label>
-                    <div className="space-y-3">
-                      {pubAuthors.map((author, index) => (
-                        <div
-                          key={index}
-                          className="grid grid-cols-[1.5fr_2fr] gap-3 items-center"
-                        >
-                          <div>
-                            <input
-                              type="text"
-                              placeholder={`${index + 1}${index === 0 ? "st" : index === 1 ? "nd" : index === 2 ? "rd" : "th"} Author Name`}
-                              value={author.name}
-                              onChange={(e) =>
-                                handlePubAuthorChange(index, "name", e.target.value)
-                              }
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            />
-                          </div>
-                          <div>
-                            <input
-                              type="url"
-                              placeholder={`${index + 1}${index === 0 ? "st" : index === 1 ? "nd" : index === 2 ? "rd" : "th"} Author Scholar Link`}
-                              value={author.scholarLink}
-                              onChange={(e) =>
-                                handlePubAuthorChange(
-                                  index,
-                                  "scholarLink",
-                                  e.target.value
-                                )
-                              }
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddMorePubAuthor}
-                      className="mt-3 text-xs text-midTeal hover:text-accentTeal font-bold flex items-center gap-1"
-                    >
-                      + Add More Author
-                    </button>
-                  </div>
+                  <PublicationAuthorsEditor
+                    authors={pubAuthors}
+                    onChange={setPubAuthors}
+                    directory={authorDirectory}
+                  />
 
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                    <FieldLabel>
                       Research Area Tag (e.g., Healthcare, Neural Engineering)
-                    </label>
-                    <input
+                    </FieldLabel>
+                    <Input
                       type="text"
                       name="tag"
                       value={pubForm.tag}
                       onChange={handlePubChange}
                       required
                       placeholder="e.g., Neural Engineering, AI"
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Description
-                    </label>
-                    <textarea
+                    <FieldLabel>Description</FieldLabel>
+                    <Textarea
                       name="description"
                       value={pubForm.description}
                       onChange={handlePubChange}
                       required
                       rows={3}
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     />
                   </div>
 
-                  <div className="grid md:grid-cols-[2fr_1fr] gap-4">
+                  <div className="grid gap-4 md:grid-cols-[2fr_1fr]">
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Link (DOI / URL)
-                      </label>
-                      <input
+                      <FieldLabel>Link (DOI / URL)</FieldLabel>
+                      <Input
                         type="url"
                         name="link"
                         value={pubForm.link}
                         onChange={handlePubChange}
                         required
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Link Label
-                      </label>
-                      <input
+                      <FieldLabel>Link Label</FieldLabel>
+                      <Input
                         type="text"
                         name="linkLabel"
                         value={pubForm.linkLabel}
                         onChange={handlePubChange}
-                        className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                       />
                     </div>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={pubLoading}
-                    className="px-6 py-2 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white text-sm font-medium hover:shadow-lg transition-shadow disabled:opacity-60"
-                  >
+                  <Button type="submit" disabled={pubLoading} pill>
                     {pubLoading ? "Saving..." : "Save Publication"}
-                  </button>
+                  </Button>
                 </form>
-              </section>
-            )}
+              </Card>
+            </section>
+          )}
 
-            {activeSection === "reviewPublication" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  Review Publication
-                </h1>
-                <p className="text-gray-700 mb-4">
-                  Manage all publications in the system. You can approve, reject, or
-                  edit any entry. Only{" "}
-                  <span className="font-semibold">approved</span> publications
-                  appear on the homepage.
-                </p>
+          {activeSection === "reviewPublication" && (
+            <section>
+              <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                Review Publication
+              </h1>
+              <p className="mt-1 mb-5 text-sm text-inkSecondary">
+                Manage all publications in the system. You can approve, reject,
+                or edit any entry. Only <span className="font-semibold text-ink">approved</span>{" "}
+                publications appear on the homepage.
+              </p>
 
-                {reviewMessage && (
-                  <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                    {reviewMessage}
+              {reviewMessage && (
+                <Alert tone="success" className="mb-4">
+                  {reviewMessage}
+                </Alert>
+              )}
+              {publicationsError && (
+                <Alert tone="error" className="mb-4">
+                  {publicationsError}
+                </Alert>
+              )}
+
+              <Card className="p-5 sm:p-6">
+                <div className="mb-4 flex items-center justify-between gap-4">
+                  <h2 className="text-lg font-semibold text-ink">
+                    All Publications
+                  </h2>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    pill
+                    onClick={refreshPublications}
+                  >
+                    Refresh
+                  </Button>
+                </div>
+
+                {publicationsLoading && (
+                  <div className="text-sm text-inkMuted">
+                    Loading publications...
                   </div>
                 )}
-                {publicationsError && (
-                  <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {publicationsError}
+
+                {!publicationsLoading && publications.length === 0 && (
+                  <div className="text-sm text-inkMuted">
+                    No publications found in the database yet.
                   </div>
                 )}
 
-                <div className="grid lg:grid-cols-[2fr_1.2fr] gap-6">
-                  <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                    <div className="flex items-center justify-between mb-4">
-                      <h2 className="text-xl font-semibold text-deepTeal">
-                        All Publications
-                      </h2>
+                {!publicationsLoading && publications.length > 0 && (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="min-w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-hairline text-xs uppercase tracking-wider text-inkMuted">
+                          <th className="py-3 pr-4 font-semibold">Title &amp; Authors</th>
+                          <th className="py-3 pr-4 font-semibold">Meta</th>
+                          <th className="py-3 pr-4 font-semibold">Tag</th>
+                          <th className="py-3 pr-4 font-semibold">Status</th>
+                          <th className="py-3 font-semibold">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {publications.map((pub) => (
+                          <tr
+                            key={pub._id}
+                            className={`border-b border-hairline/70 align-top transition-colors ${
+                              editingPub?._id === pub._id
+                                ? "bg-surfaceSubtle/70"
+                                : ""
+                            }`}
+                          >
+                            <td className="max-w-md py-3.5 pr-4">
+                              <div className="line-clamp-2 font-semibold text-ink">
+                                {pub.title}
+                              </div>
+                              <div className="mt-1 line-clamp-2 text-xs text-inkMuted">
+                                <AuthorsList
+                                  authorsStr={pub.authors}
+                                  linkClassName="underline hover:text-midTeal dark:hover:text-accentTeal cursor-pointer"
+                                  commaClassName="mr-1"
+                                />
+                              </div>
+                            </td>
+                            <td className="py-3.5 pr-4 text-xs text-inkSecondary">
+                              {pub.meta}
+                            </td>
+                            <td className="py-3.5 pr-4 text-xs">
+                              <Badge tone="teal">{pub.tag}</Badge>
+                            </td>
+                            <td className="py-3.5 pr-4 text-xs">
+                              {pub.status === "approved" && (
+                                <Badge tone="success">Approved</Badge>
+                              )}
+                              {pub.status === "pending" && (
+                                <Badge tone="warning">Pending</Badge>
+                              )}
+                              {pub.status === "rejected" && (
+                                <Badge tone="danger">Rejected</Badge>
+                              )}
+                            </td>
+                            <td className="py-3.5">
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleStatusChange(pub._id, "approved")
+                                  }
+                                  disabled={pub.status === "approved"}
+                                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                    pub.status === "approved"
+                                      ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                      : "border-emerald-500/60 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
+                                  }`}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleStatusChange(pub._id, "rejected")
+                                  }
+                                  disabled={pub.status === "rejected"}
+                                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                    pub.status === "rejected"
+                                      ? "cursor-default border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300"
+                                      : "border-red-500/60 text-red-700 hover:bg-red-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                                  }`}
+                                >
+                                  Reject
+                                </button>
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  pill
+                                  onClick={() => handleEditClick(pub)}
+                                >
+                                  Edit
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+
+              {editingPub && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setEditingPub(null);
+                  }}
+                >
+                  <Card className="max-h-[90vh] w-full max-w-4xl overflow-y-auto shadow-elevated">
+                    <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-hairline bg-surface px-6 py-4 sm:px-7">
+                      <div className="min-w-0">
+                        <h2 className="text-xl font-semibold text-ink">
+                          Edit Publication
+                        </h2>
+                        <p className="mt-1 truncate text-xs text-inkMuted">
+                          {editingPub.title}
+                        </p>
+                      </div>
                       <button
                         type="button"
-                        onClick={refreshPublications}
-                        className="text-xs px-3 py-1 rounded-full border border-midTeal text-midTeal hover:bg-midTeal hover:text-white transition-colors"
+                        onClick={() => setEditingPub(null)}
+                        aria-label="Close edit publication modal"
+                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline text-inkMuted transition-colors hover:text-ink"
                       >
-                        Refresh
+                        <X className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </div>
 
-                    {publicationsLoading && (
-                      <div className="text-gray-500 text-sm">
-                        Loading publications...
-                      </div>
-                    )}
+                    <form
+                      onSubmit={handleEditSubmit}
+                      className="space-y-5 p-6 text-sm sm:p-7"
+                    >
+                      {publicationsError && (
+                        <Alert tone="error">{publicationsError}</Alert>
+                      )}
 
-                    {!publicationsLoading && publications.length === 0 && (
-                      <div className="text-gray-500 text-sm">
-                        No publications found in the database yet.
-                      </div>
-                    )}
-
-                    {!publicationsLoading && publications.length > 0 && (
-                      <div className="mt-3 overflow-x-auto">
-                        <table className="min-w-full text-left text-sm">
-                          <thead>
-                            <tr className="border-b border-gray-200">
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Title
-                              </th>
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Meta
-                              </th>
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Tag
-                              </th>
-                              <th className="py-2 pr-4 font-semibold text-gray-700">
-                                Status
-                              </th>
-                              <th className="py-2 font-semibold text-gray-700">
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {publications.map((pub) => (
-                              <tr
-                                key={pub._id}
-                                className="border-b border-gray-100 align-top"
-                              >
-                                <td className="py-2 pr-4">
-                                  <div className="font-semibold text-deepTeal line-clamp-2">
-                                    {pub.title}
-                                  </div>
-                                  <div className="text-xs text-gray-500 line-clamp-2">
-                                    <AuthorsList
-                                      authorsStr={pub.authors}
-                                      linkClassName="underline hover:text-midTeal cursor-pointer"
-                                      commaClassName="mr-1"
-                                    />
-                                  </div>
-                                </td>
-                                <td className="py-2 pr-4 text-xs text-gray-700">
-                                  {pub.meta}
-                                </td>
-                                <td className="py-2 pr-4 text-xs">
-                                  <span className="px-2 py-0.5 rounded-full bg-midTeal/10 text-midTeal border border-midTeal/20">
-                                    {pub.tag}
-                                  </span>
-                                </td>
-                                <td className="py-2 pr-4 text-xs">
-                                  {pub.status === "approved" && (
-                                    <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-200 text-[11px] uppercase tracking-wide">
-                                      Approved
-                                    </span>
-                                  )}
-                                  {pub.status === "pending" && (
-                                    <span className="px-2 py-0.5 rounded-full bg-yellow-50 text-yellow-700 border border-yellow-200 text-[11px] uppercase tracking-wide">
-                                      Pending
-                                    </span>
-                                  )}
-                                  {pub.status === "rejected" && (
-                                    <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[11px] uppercase tracking-wide">
-                                      Rejected
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2">
-                                  <div className="flex flex-wrap gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStatusChange(pub._id, "approved")
-                                      }
-                                      disabled={pub.status === "approved"}
-                                      className={`px-2 py-1 rounded-full text-xs border ${
-                                        pub.status === "approved"
-                                          ? "bg-green-100 text-green-600 border-green-200 cursor-default"
-                                          : "border-green-500 text-green-600 hover:bg-green-50"
-                                      }`}
-                                    >
-                                      Approve
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleStatusChange(pub._id, "rejected")
-                                      }
-                                      disabled={pub.status === "rejected"}
-                                      className={`px-2 py-1 rounded-full text-xs border ${
-                                        pub.status === "rejected"
-                                          ? "bg-red-100 text-red-600 border-red-200 cursor-default"
-                                          : "border-red-500 text-red-600 hover:bg-red-50"
-                                      }`}
-                                    >
-                                      Reject
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleEditClick(pub)}
-                                      className="px-2 py-1 rounded-full text-xs border border-midTeal text-midTeal hover:bg-midTeal/10"
-                                    >
-                                      Edit
-                                    </button>
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                    <h2 className="text-xl font-semibold text-deepTeal mb-3">
-                      {editingPub
-                        ? "Edit Publication"
-                        : "Select a publication to edit"}
-                    </h2>
-
-                    {!editingPub && (
-                      <p className="text-sm text-gray-600">
-                        Click the <span className="font-semibold">Edit</span> button
-                        on any publication in the table to modify its details.
-                      </p>
-                    )}
-
-                    {editingPub && (
-                      <form onSubmit={handleEditSubmit} className="space-y-3 mt-2 text-sm">
-                        <div className="text-xs text-gray-500 mb-2">
-                          Editing:{" "}
-                          <span className="font-semibold text-deepTeal">
-                            {editingPub.title}
-                          </span>
-                        </div>
-
-                        <div className="grid md:grid-cols-3 gap-3">
-                          <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Meta
-                            </label>
-                            <input
-                              type="text"
-                              name="meta"
-                              value={editForm.meta}
-                              onChange={handleEditChange}
-                              required
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Quarter
-                            </label>
-                            <select
-                              name="quarter"
-                              value={editForm.quarter}
-                              onChange={handleEditChange}
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            >
-                              <option value="Other">Other</option>
-                              <option value="Q1">Q1</option>
-                              <option value="Q2">Q2</option>
-                              <option value="Q3">Q3</option>
-                              <option value="Q4">Q4</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Publisher
-                            </label>
-                            <select
-                              name="publisher"
-                              value={editForm.publisher}
-                              onChange={handleEditChange}
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            >
-                              <option value="Other">Other</option>
-                              <option value="IEEE">IEEE</option>
-                              <option value="Elsevier">Elsevier</option>
-                              <option value="ACM Library">ACM Library</option>
-                              <option value="AIP">AIP</option>
-                              <option value="Springer">Springer</option>
-                              <option value="Taylor Francis">Taylor Francis</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <label className="inline-flex items-center gap-2 text-xs font-medium text-gray-700">
-                            <input
-                              type="checkbox"
-                              name="scopusIndexed"
-                              checked={editForm.scopusIndexed}
-                              onChange={(e) =>
-                                setEditForm((prev) => ({
-                                  ...prev,
-                                  scopusIndexed: e.target.checked,
-                                }))
-                              }
-                              className="h-4 w-4 rounded border-gray-300 text-midTeal focus:ring-midTeal"
-                            />
-                            Indexed in Scopus
-                          </label>
-                        </div>
-
+                      <div className="grid gap-4 sm:grid-cols-3">
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">
-                            Title
-                          </label>
-                          <input
+                          <FieldLabel>Meta (e.g., 2025 • Journal)</FieldLabel>
+                          <Input
                             type="text"
-                            name="title"
-                            value={editForm.title}
+                            name="meta"
+                            value={editForm.meta}
                             onChange={handleEditChange}
                             required
-                            className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                           />
                         </div>
-
                         <div>
-                          <label className="block text-xs font-semibold text-gray-700 mb-2">
-                            Authors (Enter up to 5 initially, or click &quot;+ Add More&quot; for additional authors)
-                          </label>
-                          <div className="space-y-3">
-                            {editAuthors.map((author, index) => (
-                              <div
-                                key={index}
-                                className="grid grid-cols-[1.5fr_2fr] gap-3 items-center"
-                              >
-                                <div>
-                                  <input
-                                    type="text"
-                                    placeholder={`${index + 1}${index === 0 ? "st" : index === 1 ? "nd" : index === 2 ? "rd" : "th"} Author Name`}
-                                    value={author.name}
-                                    onChange={(e) =>
-                                      handleEditAuthorChange(
-                                        index,
-                                        "name",
-                                        e.target.value
-                                      )
-                                    }
-                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                                  />
-                                </div>
-                                <div>
-                                  <input
-                                    type="url"
-                                    placeholder={`${index + 1}${index === 0 ? "st" : index === 1 ? "nd" : index === 2 ? "rd" : "th"} Scholar Link`}
-                                    value={author.scholarLink}
-                                    onChange={(e) =>
-                                      handleEditAuthorChange(
-                                        index,
-                                        "scholarLink",
-                                        e.target.value
-                                      )
-                                    }
-                                    className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                                  />
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleAddMoreEditAuthor}
-                            className="mt-3 text-xs text-midTeal hover:text-accentTeal font-bold flex items-center gap-1"
+                          <FieldLabel>Quarter</FieldLabel>
+                          <Select
+                            name="quarter"
+                            value={editForm.quarter}
+                            onChange={handleEditChange}
                           >
-                            + Add More Author
-                          </button>
+                            <option value="Other">Other</option>
+                            <option value="Q1">Q1</option>
+                            <option value="Q2">Q2</option>
+                            <option value="Q3">Q3</option>
+                            <option value="Q4">Q4</option>
+                          </Select>
                         </div>
-
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">
-                            Research Area Tag
-                          </label>
+                          <FieldLabel>Publisher</FieldLabel>
+                          <Select
+                            name="publisher"
+                            value={editForm.publisher}
+                            onChange={handleEditChange}
+                          >
+                            <option value="Other">Other</option>
+                            <option value="IEEE">IEEE</option>
+                            <option value="Elsevier">Elsevier</option>
+                            <option value="ACM Library">ACM Library</option>
+                            <option value="AIP">AIP</option>
+                            <option value="Springer">Springer</option>
+                            <option value="Taylor Francis">Taylor Francis</option>
+                          </Select>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-inkSecondary">
                           <input
-                            type="text"
-                            name="tag"
-                            value={editForm.tag}
-                            onChange={handleEditChange}
-                            required
-                            className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
+                            type="checkbox"
+                            name="scopusIndexed"
+                            checked={editForm.scopusIndexed}
+                            onChange={(e) =>
+                              setEditForm((prev) => ({
+                                ...prev,
+                                scopusIndexed: e.target.checked,
+                              }))
+                            }
+                            className="h-4 w-4 rounded border-hairline text-midTeal focus:ring-midTeal"
                           />
-                        </div>
+                          Indexed in Scopus
+                        </label>
+                      </div>
 
+                      <div>
+                        <FieldLabel>Title</FieldLabel>
+                        <Input
+                          type="text"
+                          name="title"
+                          value={editForm.title}
+                          onChange={handleEditChange}
+                          required
+                        />
+                      </div>
+
+                      <PublicationAuthorsEditor
+                        authors={editAuthors}
+                        onChange={setEditAuthors}
+                        directory={authorDirectory}
+                      />
+
+                      <div>
+                        <FieldLabel>Research Area Tag</FieldLabel>
+                        <Input
+                          type="text"
+                          name="tag"
+                          value={editForm.tag}
+                          onChange={handleEditChange}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <FieldLabel>Description</FieldLabel>
+                        <Textarea
+                          name="description"
+                          value={editForm.description}
+                          onChange={handleEditChange}
+                          required
+                          rows={5}
+                        />
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">
-                            Description
-                          </label>
-                          <textarea
-                            name="description"
-                            value={editForm.description}
+                          <FieldLabel>Link (DOI / URL)</FieldLabel>
+                          <Input
+                            type="url"
+                            name="link"
+                            value={editForm.link}
                             onChange={handleEditChange}
                             required
-                            rows={3}
-                            className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                           />
                         </div>
-
-                        <div className="grid md:grid-cols-[2fr_1fr] gap-3">
-                          <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Link
-                            </label>
-                            <input
-                              type="url"
-                              name="link"
-                              value={editForm.link}
-                              onChange={handleEditChange}
-                              required
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                              Link Label
-                            </label>
-                            <input
-                              type="text"
-                              name="linkLabel"
-                              value={editForm.linkLabel}
-                              onChange={handleEditChange}
-                              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                            />
-                          </div>
+                        <div>
+                          <FieldLabel>Link Label</FieldLabel>
+                          <Input
+                            type="text"
+                            name="linkLabel"
+                            value={editForm.linkLabel}
+                            onChange={handleEditChange}
+                          />
                         </div>
+                      </div>
 
-                        <div className="flex gap-2 mt-2">
-                          <button
-                            type="submit"
-                            disabled={editLoading}
-                            className="px-4 py-2 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white text-xs font-medium hover:shadow-lg transition-shadow disabled:opacity-60"
-                          >
-                            {editLoading ? "Saving..." : "Save Changes"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingPub(null)}
-                            className="px-4 py-2 rounded-full border border-gray-300 text-xs text-gray-700 hover:bg-gray-50"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
+                      <div className="flex justify-end gap-2.5 border-t border-hairline pt-4">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          pill
+                          onClick={() => setEditingPub(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          pill
+                          disabled={editLoading}
+                        >
+                          {editLoading ? "Saving..." : "Save Changes"}
+                        </Button>
+                      </div>
+                    </form>
+                  </Card>
                 </div>
-              </section>
-            )}
+              )}
+            </section>
+          )}
 
-            {activeSection === "manageConferences" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  Manage Conferences
-                </h1>
-                <p className="text-gray-700 mb-4">
-                  View, create, edit, and delete all conferences. You can manage
-                  conference details, assign leads, and update statuses.
-                </p>
-
-                {allConfsError && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {allConfsError}
-                  </div>
-                )}
-
-                <button
-                  type="button"
+          {activeSection === "manageConferences" && (
+            <section>
+              <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                    Manage Conferences
+                  </h1>
+                  <p className="mt-1 text-sm text-inkSecondary">
+                    View, create, edit, and delete all conferences, assign
+                    leads, and update statuses.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  pill
                   onClick={refreshAllConferences}
                   disabled={allConfsLoading}
-                  className="mb-4 px-4 py-2 rounded-lg bg-midTeal text-white text-sm hover:bg-midTeal/90 disabled:opacity-50"
                 >
                   {allConfsLoading ? "Loading..." : "Refresh Conferences"}
-                </button>
+                </Button>
+              </div>
 
-                <div className="mb-6 rounded-3xl border border-gray-200 bg-white p-5 shadow-sm">
-                  <h2 className="text-lg font-semibold text-deepTeal mb-3">
-                    Add Conference
-                  </h2>
-                  <form
-                    onSubmit={(e) => {
-                      const selectedTeam = teams.find(
-                        (team) => team.lead?._id === newConfForm.leadId
-                      );
-                      handleCreateConferenceForLead(
-                        e,
-                        newConfForm.leadId,
-                        selectedTeam
-                      );
-                    }}
-                    className="grid gap-4 sm:grid-cols-2"
-                  >
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Lead
-                      </label>
-                      <select
-                        name="leadId"
-                        value={newConfForm.leadId}
-                        onChange={handleNewConfChange}
-                        required
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                      >
-                        <option value="">Select a lead</option>
-                        {teams.map((team) => (
-                          <option key={team.lead._id} value={team.lead._id}>
-                            {team.lead.displayName ||
-                              team.lead.email ||
-                              "Unnamed Lead"}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+              {allConfsError && (
+                <Alert tone="error" className="mb-4">
+                  {allConfsError}
+                </Alert>
+              )}
 
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Conference Name
-                      </label>
-                      <input
-                        type="text"
-                        name="title"
-                        value={newConfForm.title}
-                        onChange={handleNewConfChange}
-                        required
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                      />
-                    </div>
+              <Card className="mb-6 p-5">
+                <h2 className="mb-3 text-lg font-semibold text-ink">
+                  Add Conference
+                </h2>
+                <form
+                  onSubmit={(e) => {
+                    const selectedTeam = teams.find(
+                      (team) => team.lead?._id === newConfForm.leadId
+                    );
+                    handleCreateConferenceForLead(
+                      e,
+                      newConfForm.leadId,
+                      selectedTeam
+                    );
+                  }}
+                  className="grid gap-4 sm:grid-cols-2"
+                >
+                  <div className="sm:col-span-2">
+                    <FieldLabel>Lead</FieldLabel>
+                    <Select
+                      name="leadId"
+                      value={newConfForm.leadId}
+                      onChange={handleNewConfChange}
+                      required
+                    >
+                      <option value="">Select a lead</option>
+                      {teams.map((team) => (
+                        <option key={team.lead._id} value={team.lead._id}>
+                          {team.lead.displayName ||
+                            team.lead.email ||
+                            "Unnamed Lead"}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Date
-                      </label>
-                      <input
-                        type="date"
-                        name="date"
-                        value={newConfForm.date}
-                        onChange={handleNewConfChange}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                      />
-                    </div>
+                  <div>
+                    <FieldLabel>Conference Name</FieldLabel>
+                    <Input
+                      type="text"
+                      name="title"
+                      value={newConfForm.title}
+                      onChange={handleNewConfChange}
+                      required
+                    />
+                  </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Status
-                      </label>
-                      <select
-                        name="status"
-                        value={newConfForm.status}
-                        onChange={handleNewConfChange}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                      >
-                        <option value="submitted">Submitted</option>
-                        <option value="accepted">Accepted</option>
-                        <option value="presented">Presented</option>
-                        <option value="published">Published</option>
-                      </select>
-                    </div>
+                  <div>
+                    <FieldLabel>Date</FieldLabel>
+                    <Input
+                      type="date"
+                      name="date"
+                      value={newConfForm.date}
+                      onChange={handleNewConfChange}
+                    />
+                  </div>
 
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        Conference Link
-                      </label>
-                      <input
-                        type="url"
-                        name="link"
-                        value={newConfForm.link}
-                        onChange={handleNewConfChange}
-                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                      />
-                    </div>
+                  <div>
+                    <FieldLabel>Status</FieldLabel>
+                    <Select
+                      name="status"
+                      value={newConfForm.status}
+                      onChange={handleNewConfChange}
+                    >
+                      <option value="submitted">Submitted</option>
+                      <option value="accepted">Accepted</option>
+                      <option value="presented">Presented</option>
+                      <option value="published">Published</option>
+                    </Select>
+                  </div>
 
-                    <div className="sm:col-span-2 flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={newConfSaving || !newConfForm.leadId}
-                        className="rounded-full bg-midTeal px-5 py-2 text-sm font-semibold text-white hover:bg-midTeal/90 disabled:opacity-50"
-                      >
-                        {newConfSaving ? "Saving..." : "Create Conference"}
-                      </button>
-                    </div>
-                  </form>
-                  {newConfMessage && (
-                    <p className="mt-3 text-sm text-emerald-700">{newConfMessage}</p>
-                  )}
-                  {newConfError && (
-                    <p className="mt-3 text-sm text-red-700">{newConfError}</p>
-                  )}
-                </div>
+                  <div className="sm:col-span-2">
+                    <FieldLabel>Conference Link</FieldLabel>
+                    <Input
+                      type="url"
+                      name="link"
+                      value={newConfForm.link}
+                      onChange={handleNewConfChange}
+                    />
+                  </div>
 
-                {!allConfsLoading && allConfs.length === 0 && (
-                  <div className="text-gray-500 text-sm">No conferences found.</div>
+                  <div className="flex justify-end sm:col-span-2">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      pill
+                      disabled={newConfSaving || !newConfForm.leadId}
+                    >
+                      {newConfSaving ? "Saving..." : "Create Conference"}
+                    </Button>
+                  </div>
+                </form>
+                {newConfMessage && (
+                  <Alert tone="success" className="mt-3">
+                    {newConfMessage}
+                  </Alert>
                 )}
+                {newConfError && (
+                  <Alert tone="error" className="mt-3">
+                    {newConfError}
+                  </Alert>
+                )}
+              </Card>
 
-                {!allConfsLoading && allConfs.length > 0 && (
-                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {allConfs.map((conf) => {
-                      const confHref = safeUrl(conf.link);
-                      return (
-                        <div
-                          key={conf._id}
-                          className="border border-gray-200 rounded-2xl bg-white shadow-sm px-4 py-3 text-xs flex flex-col gap-2"
-                        >
-                          <div className="flex justify-between items-start gap-2">
-                            <div>
-                              <div className="font-semibold text-deepTeal text-sm line-clamp-2">
-                                {conf.name || conf.title}
-                              </div>
-                              <div className="text-[11px] text-gray-600">
-                                {conf.date
-                                  ? new Date(conf.date).toLocaleDateString()
-                                  : "No date"}
-                              </div>
+              {!allConfsLoading && allConfs.length === 0 && (
+                <div className="text-sm text-inkMuted">
+                  No conferences found.
+                </div>
+              )}
+
+              {!allConfsLoading && allConfs.length > 0 && (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {allConfs.map((conf) => {
+                    const confHref = safeUrl(conf.link);
+                    return (
+                      <Card
+                        key={conf._id}
+                        className="flex flex-col gap-2.5 p-4 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="line-clamp-2 text-sm font-semibold text-ink">
+                              {conf.name || conf.title}
                             </div>
-                            <div className="flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
+                            <div className="text-[11px] text-inkMuted">
+                              {conf.date
+                                ? new Date(conf.date).toLocaleDateString()
+                                : "No date"}
+                            </div>
+                          </div>
+                          <div className="flex gap-1.5">
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => {
+                                setConfEdits((prev) => ({
+                                  ...prev,
+                                  [conf._id]: {
+                                    name: conf.name || "",
+                                    title: conf.title || "",
+                                    date: conf.date
+                                      ? new Date(conf.date)
+                                          .toISOString()
+                                          .slice(0, 10)
+                                      : "",
+                                    link: conf.link || "",
+                                    status: conf.status || "submitted",
+                                    leadId: conf.lead?._id || "",
+                                    authorIds:
+                                      conf.authors?.map((a) => a._id) || [],
+                                    extraAuthorIds:
+                                      conf.extraAuthors?.map((a) => a._id) ||
+                                      [],
+                                  },
+                                }));
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="danger"
+                              size="xs"
+                              onClick={() => handleDeleteConference(conf._id)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[11px] font-semibold text-inkSecondary">
+                            Lead
+                          </div>
+                          <div className="text-[11px] text-inkMuted">
+                            {conf.lead?.displayName || conf.lead?.email || "—"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="mb-1 text-[11px] font-semibold text-inkSecondary">
+                            Status
+                          </div>
+                          <Badge
+                            tone={
+                              conf.status === "published"
+                                ? "success"
+                                : conf.status === "presented"
+                                ? "info"
+                                : conf.status === "accepted"
+                                ? "warning"
+                                : "neutral"
+                            }
+                          >
+                            {conf.status}
+                          </Badge>
+                        </div>
+
+                        {confHref && (
+                          <a
+                            href={confHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 text-[11px] font-medium text-midTeal hover:underline dark:text-accentTeal"
+                          >
+                            Conference Link →
+                          </a>
+                        )}
+
+                        {confEdits[conf._id] && (
+                          <form
+                            onSubmit={(e) =>
+                              handleSaveConferenceEdit(e, conf._id)
+                            }
+                            className="mt-2 space-y-2 rounded-xl border border-hairline bg-surfaceSubtle p-3"
+                          >
+                            <div>
+                              <FieldLabel>Conference Name</FieldLabel>
+                              <Input
+                                type="text"
+                                value={confEdits[conf._id].name || ""}
+                                onChange={(e) =>
                                   setConfEdits((prev) => ({
                                     ...prev,
                                     [conf._id]: {
-                                      name: conf.name || "",
-                                      title: conf.title || "",
-                                      date: conf.date
-                                        ? new Date(conf.date).toISOString().slice(0, 10)
-                                        : "",
-                                      link: conf.link || "",
-                                      status: conf.status || "submitted",
-                                      leadId: conf.lead?._id || "",
-                                      authorIds: conf.authors?.map((a) => a._id) || [],
-                                      extraAuthorIds:
-                                        conf.extraAuthors?.map((a) => a._id) || [],
+                                      ...prev[conf._id],
+                                      name: e.target.value,
                                     },
-                                  }));
-                                }}
-                                className="px-2 py-1 rounded text-[10px] bg-blue-50 text-blue-700 hover:bg-blue-100"
+                                  }))
+                                }
+                                required
+                              />
+                            </div>
+                            <div>
+                              <FieldLabel>Title</FieldLabel>
+                              <Input
+                                type="text"
+                                value={confEdits[conf._id].title}
+                                onChange={(e) =>
+                                  setConfEdits((prev) => ({
+                                    ...prev,
+                                    [conf._id]: {
+                                      ...prev[conf._id],
+                                      title: e.target.value,
+                                    },
+                                  }))
+                                }
+                                required
+                              />
+                            </div>
+                            <div>
+                              <FieldLabel>Date</FieldLabel>
+                              <Input
+                                type="date"
+                                value={confEdits[conf._id].date}
+                                onChange={(e) =>
+                                  setConfEdits((prev) => ({
+                                    ...prev,
+                                    [conf._id]: {
+                                      ...prev[conf._id],
+                                      date: e.target.value,
+                                    },
+                                  }))
+                                }
+                                required
+                              />
+                            </div>
+                            <div>
+                              <FieldLabel>Link</FieldLabel>
+                              <Input
+                                type="url"
+                                value={confEdits[conf._id].link}
+                                onChange={(e) =>
+                                  setConfEdits((prev) => ({
+                                    ...prev,
+                                    [conf._id]: {
+                                      ...prev[conf._id],
+                                      link: e.target.value,
+                                    },
+                                  }))
+                                }
+                              />
+                            </div>
+                            <div>
+                              <FieldLabel>Status</FieldLabel>
+                              <Select
+                                value={confEdits[conf._id].status}
+                                onChange={(e) =>
+                                  setConfEdits((prev) => ({
+                                    ...prev,
+                                    [conf._id]: {
+                                      ...prev[conf._id],
+                                      status: e.target
+                                        .value as ConferenceDto["status"],
+                                    },
+                                  }))
+                                }
                               >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteConference(conf._id)}
-                                className="px-2 py-1 rounded text-[10px] bg-red-50 text-red-700 hover:bg-red-100"
+                                <option value="submitted">Submitted</option>
+                                <option value="accepted">Accepted</option>
+                                <option value="presented">Presented</option>
+                                <option value="published">Published</option>
+                              </Select>
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                size="xs"
+                                pill
+                                onClick={() =>
+                                  handleSaveConferenceEdit(null, conf._id)
+                                }
+                                disabled={confEditSaving}
                               >
-                                Delete
-                              </button>
+                                {confEditSaving ? "Saving..." : "Save"}
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                pill
+                                onClick={() =>
+                                  setConfEdits((prev) => {
+                                    const copy = { ...prev };
+                                    delete copy[conf._id];
+                                    return copy;
+                                  })
+                                }
+                              >
+                                Cancel
+                              </Button>
                             </div>
-                          </div>
+                          </form>
+                        )}
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
 
-                          <div>
-                            <div className="text-[11px] font-semibold text-gray-700">
-                              Lead
-                            </div>
-                            <div className="text-[11px] text-gray-600">
-                              {conf.lead?.displayName || conf.lead?.email || "—"}
-                            </div>
-                          </div>
-
-                          <div>
-                            <div className="text-[11px] font-semibold text-gray-700">
-                              Status
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wide ${
-                                conf.status === "published"
-                                  ? "bg-green-50 text-green-700 border border-green-200"
-                                  : conf.status === "presented"
-                                  ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                  : conf.status === "accepted"
-                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                  : "bg-gray-100 text-gray-700 border border-gray-200"
-                              }`}
-                            >
-                              {conf.status}
-                            </span>
-                          </div>
-
-                          {confHref && (
-                            <a
-                              href={confHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-1 text-[11px] text-accentTeal hover:underline"
-                            >
-                              Conference Link →
-                            </a>
-                          )}
-
-                          {confEdits[conf._id] && (
-                            <form
-                              onSubmit={(e) => handleSaveConferenceEdit(e, conf._id)}
-                              className="mt-3 p-3 bg-gray-50 rounded-lg space-y-2"
-                            >
-                              <div>
-                                <label className="block text-[10px] font-medium text-gray-700 mb-1">
-                                  Conference Name
-                                </label>
-                                <input
-                                  type="text"
-                                  value={confEdits[conf._id].name || ""}
-                                  onChange={(e) =>
-                                    setConfEdits((prev) => ({
-                                      ...prev,
-                                      [conf._id]: {
-                                        ...prev[conf._id],
-                                        name: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full px-2 py-1 rounded border border-gray-300 text-xs"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-medium text-gray-700 mb-1">
-                                  Title
-                                </label>
-                                <input
-                                  type="text"
-                                  value={confEdits[conf._id].title}
-                                  onChange={(e) =>
-                                    setConfEdits((prev) => ({
-                                      ...prev,
-                                      [conf._id]: {
-                                        ...prev[conf._id],
-                                        title: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full px-2 py-1 rounded border border-gray-300 text-xs"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-medium text-gray-700 mb-1">
-                                  Date
-                                </label>
-                                <input
-                                  type="date"
-                                  value={confEdits[conf._id].date}
-                                  onChange={(e) =>
-                                    setConfEdits((prev) => ({
-                                      ...prev,
-                                      [conf._id]: {
-                                        ...prev[conf._id],
-                                        date: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full px-2 py-1 rounded border border-gray-300 text-xs"
-                                  required
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-medium text-gray-700 mb-1">
-                                  Link
-                                </label>
-                                <input
-                                  type="url"
-                                  value={confEdits[conf._id].link}
-                                  onChange={(e) =>
-                                    setConfEdits((prev) => ({
-                                      ...prev,
-                                      [conf._id]: {
-                                        ...prev[conf._id],
-                                        link: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full px-2 py-1 rounded border border-gray-300 text-xs"
-                                />
-                              </div>
-                              <div>
-                                <label className="block text-[10px] font-medium text-gray-700 mb-1">
-                                  Status
-                                </label>
-                                <select
-                                  value={confEdits[conf._id].status}
-                                  onChange={(e) =>
-                                    setConfEdits((prev) => ({
-                                      ...prev,
-                                      [conf._id]: {
-                                        ...prev[conf._id],
-                                        status: e.target.value as ConferenceDto["status"],
-                                      },
-                                    }))
-                                  }
-                                  className="w-full px-2 py-1 rounded border border-gray-300 text-xs"
-                                >
-                                  <option value="submitted">Submitted</option>
-                                  <option value="accepted">Accepted</option>
-                                  <option value="presented">Presented</option>
-                                  <option value="published">Published</option>
-                                </select>
-                              </div>
-                              <div className="flex gap-2 justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleSaveConferenceEdit(null, conf._id)
-                                  }
-                                  disabled={confEditSaving}
-                                  className="px-3 py-1 rounded-full bg-midTeal text-white text-[11px]"
-                                >
-                                  {confEditSaving ? "Saving..." : "Save"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfEdits((prev) => {
-                                      const copy = { ...prev };
-                                      delete copy[conf._id];
-                                      return copy;
-                                    })
-                                  }
-                                  className="px-3 py-1 rounded-full border border-gray-300 text-[11px]"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </form>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {activeSection === "manageAuthors" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  Manage Authors
-                </h1>
-                <p className="text-gray-700 mb-4">
-                  View, create, edit, and delete all authors. You can manage author
-                  details and assign them to leads.
-                </p>
-
-                {authorMessage && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                    {authorMessage}
-                  </div>
-                )}
-                {(allAuthorsError || authorError) && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {allAuthorsError || authorError}
-                  </div>
-                )}
-
-                <div className="mb-4 flex gap-4">
-                  <button
-                    type="button"
+          {activeSection === "manageAuthors" && (
+            <section>
+              <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                    Manage Authors
+                  </h1>
+                  <p className="mt-1 text-sm text-inkSecondary">
+                    Admin-only control over collaborator profiles auto-created from publications. Fix typos, merge/delete duplicates, or set Google Scholar, LinkedIn &amp; ResearchGate links centrally.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    pill
                     onClick={refreshAllAuthors}
                     disabled={allAuthorsLoading}
-                    className="px-4 py-2 rounded-lg bg-midTeal text-white text-sm hover:bg-midTeal/90 disabled:opacity-50"
                   >
                     {allAuthorsLoading ? "Loading..." : "Refresh Authors"}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    pill
+                    onClick={handleSyncPublicationsToAuthors}
+                    disabled={syncingPublications}
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${syncingPublications ? "animate-spin" : ""}`}
+                      strokeWidth={1.75}
+                    />
+                    {syncingPublications
+                      ? "Mapping..."
+                      : "Map Existing Publications to Profiles"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    pill
                     onClick={() => {
                       setEditingAuthorId(null);
-                      setAuthorForm({
-                        name: "",
-                        email: "",
-                        affiliation: "",
-                        leadId: "",
-                      });
+                      setAuthorForm(EMPTY_AUTHOR_FORM);
                       setShowAuthorForm(true);
                     }}
-                    className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-600/90"
                   >
                     Add New Author
-                  </button>
+                  </Button>
                 </div>
+              </div>
 
-                {showAuthorForm && (
-                  <div className="mb-6 p-4 bg-white rounded-2xl shadow-md border border-gray-200">
-                    <h3 className="text-lg font-semibold text-deepTeal mb-3">
-                      {editingAuthorId ? "Edit Author" : "Add New Author"}
-                    </h3>
-                    <form
-                      onSubmit={
-                        editingAuthorId ? handleUpdateAuthor : handleCreateAuthor
-                      }
-                      className="space-y-3"
-                    >
+              {authorMessage && (
+                <Alert tone="success" className="mb-3">
+                  {authorMessage}
+                </Alert>
+              )}
+              {(allAuthorsError || authorError) && (
+                <Alert tone="error" className="mb-3">
+                  {allAuthorsError || authorError}
+                </Alert>
+              )}
+
+              {showAuthorForm && (
+                <Card className="mb-6 max-w-3xl p-5 sm:p-6">
+                  <h3 className="mb-4 text-lg font-semibold text-ink">
+                    {editingAuthorId ? "Edit Author Profile" : "Add New Author Profile"}
+                  </h3>
+                  <form
+                    onSubmit={
+                      editingAuthorId ? handleUpdateAuthor : handleCreateAuthor
+                    }
+                    className="space-y-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-4">
+                      <Avatar
+                        src={authorForm.photoUrl}
+                        name={authorForm.name || "Author"}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-hairline bg-surfaceSubtle px-3 py-1.5 text-xs font-medium text-inkSecondary hover:border-midTeal/40 hover:text-ink">
+                            <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            <span>Upload Photo</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  const dataUrl = await resizePhotoFileToDataUrl(file);
+                                  setAuthorForm((prev) => ({
+                                    ...prev,
+                                    photoUrl: dataUrl,
+                                  }));
+                                } catch (err) {
+                                  setAuthorError(
+                                    err instanceof Error
+                                      ? err.message
+                                      : "Invalid image"
+                                  );
+                                } finally {
+                                  e.target.value = "";
+                                }
+                              }}
+                              className="hidden"
+                            />
+                          </label>
+                          {authorForm.photoUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAuthorForm((prev) => ({ ...prev, photoUrl: "" }))
+                              }
+                              className="text-xs text-inkMuted hover:text-ink"
+                            >
+                              Clear Photo
+                            </button>
+                          )}
+                        </div>
+                        <Input
+                          type="text"
+                          placeholder="Or paste photo URL (/Images/... or https://...)"
+                          value={authorForm.photoUrl}
+                          onChange={(e) =>
+                            setAuthorForm((prev) => ({
+                              ...prev,
+                              photoUrl: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Name *
-                        </label>
-                        <input
+                        <FieldLabel>Name *</FieldLabel>
+                        <Input
                           type="text"
                           value={authorForm.name}
                           onChange={(e) =>
@@ -2252,15 +2576,12 @@ export default function AdminDashboardPage() {
                               name: e.target.value,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                           required
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Email *
-                        </label>
-                        <input
+                        <FieldLabel>Email (optional)</FieldLabel>
+                        <Input
                           type="email"
                           value={authorForm.email}
                           onChange={(e) =>
@@ -2269,15 +2590,14 @@ export default function AdminDashboardPage() {
                               email: e.target.value,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                          required
                         />
                       </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Affiliation
-                        </label>
-                        <input
+                        <FieldLabel>Affiliation</FieldLabel>
+                        <Input
                           type="text"
                           value={authorForm.affiliation}
                           onChange={(e) =>
@@ -2286,14 +2606,11 @@ export default function AdminDashboardPage() {
                               affiliation: e.target.value,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Assign to Lead
-                        </label>
-                        <select
+                        <FieldLabel>Assign to Lead (optional)</FieldLabel>
+                        <Select
                           value={authorForm.leadId}
                           onChange={(e) =>
                             setAuthorForm((prev) => ({
@@ -2301,7 +2618,6 @@ export default function AdminDashboardPage() {
                               leadId: e.target.value,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                         >
                           <option value="">Select Lead (Optional)</option>
                           {teams.map((team) => (
@@ -2309,878 +2625,1237 @@ export default function AdminDashboardPage() {
                               {team.lead.displayName || team.lead.email}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </div>
-                      <div className="flex gap-2 justify-end">
-                        <button
-                          type="submit"
-                          disabled={authorSaving}
-                          className="px-4 py-2 rounded-lg bg-midTeal text-white text-sm hover:bg-midTeal/90 disabled:opacity-50"
+                    </div>
+
+                    <div>
+                      <FieldLabel>Description / Bio</FieldLabel>
+                      <Textarea
+                        rows={3}
+                        value={authorForm.bio}
+                        onChange={(e) =>
+                          setAuthorForm((prev) => ({
+                            ...prev,
+                            bio: e.target.value,
+                          }))
+                        }
+                        placeholder="Short research summary for this author's public profile..."
+                      />
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel>Google Scholar URL or ID</FieldLabel>
+                        <Input
+                          type="text"
+                          placeholder="Scholar ID or https://scholar.google.com/..."
+                          value={authorForm.scholarLink}
+                          onChange={(e) =>
+                            setAuthorForm((prev) => ({
+                              ...prev,
+                              scholarLink: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>LinkedIn URL</FieldLabel>
+                        <Input
+                          type="url"
+                          placeholder="https://www.linkedin.com/in/..."
+                          value={authorForm.linkedinUrl}
+                          onChange={(e) =>
+                            setAuthorForm((prev) => ({
+                              ...prev,
+                              linkedinUrl: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>ResearchGate URL</FieldLabel>
+                        <Input
+                          type="url"
+                          placeholder="https://www.researchgate.net/profile/..."
+                          value={authorForm.researchGateUrl}
+                          onChange={(e) =>
+                            setAuthorForm((prev) => ({
+                              ...prev,
+                              researchGateUrl: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel>ORCID ID or URL</FieldLabel>
+                        <Input
+                          type="text"
+                          placeholder="0000-0000-0000-0000"
+                          value={authorForm.orcidUrl}
+                          onChange={(e) =>
+                            setAuthorForm((prev) => ({
+                              ...prev,
+                              orcidUrl: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <FieldLabel>Personal Website</FieldLabel>
+                      <Input
+                        type="url"
+                        placeholder="https://..."
+                        value={authorForm.websiteUrl}
+                        onChange={(e) =>
+                          setAuthorForm((prev) => ({
+                            ...prev,
+                            websiteUrl: e.target.value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        pill
+                        onClick={() => {
+                          setAuthorForm(EMPTY_AUTHOR_FORM);
+                          setEditingAuthorId(null);
+                          setShowAuthorForm(false);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        pill
+                        disabled={authorSaving}
+                      >
+                        {authorSaving
+                          ? "Saving..."
+                          : editingAuthorId
+                          ? "Update Author"
+                          : "Create Author"}
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
+              )}
+
+              {!allAuthorsLoading && allAuthors.length === 0 && (
+                <div className="text-sm text-inkMuted">No authors found.</div>
+              )}
+
+              {!allAuthorsLoading && allAuthors.length > 0 && (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {allAuthors.map((author) => (
+                    <Card
+                      key={author._id}
+                      className="flex flex-col gap-2.5 p-4 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <Avatar
+                            src={author.photoUrl}
+                            name={author.name}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <Link
+                              href={`/profile/${author._id}`}
+                              className="block truncate text-sm font-semibold text-ink hover:text-midTeal dark:hover:text-accentTeal"
+                            >
+                              {author.name}
+                            </Link>
+                            {author.email && (
+                              <div className="truncate text-[11px] text-inkMuted">
+                                {author.email}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 gap-1.5">
+                          <Button
+                            variant="secondary"
+                            size="xs"
+                            onClick={() => {
+                              setEditingAuthorId(author._id);
+                              setAuthorForm({
+                                name: author.name || "",
+                                email: author.email || "",
+                                affiliation: author.affiliation || "",
+                                bio: author.bio || "",
+                                photoUrl: author.photoUrl || "",
+                                scholarLink: author.scholarLink || "",
+                                linkedinUrl: author.linkedinUrl || "",
+                                researchGateUrl: author.researchGateUrl || "",
+                                orcidUrl: author.orcidUrl || "",
+                                websiteUrl: author.websiteUrl || "",
+                                leadId: author.lead?._id || "",
+                              });
+                              setShowAuthorForm(true);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="xs"
+                            onClick={() => handleDeleteAuthor(author._id)}
+                          >
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
+
+                      {author.affiliation && (
+                        <div className="text-[11px] text-inkMuted">
+                          {author.affiliation}
+                        </div>
+                      )}
+
+                      {author.bio && (
+                        <p className="line-clamp-2 text-[11px] text-inkSecondary">
+                          {author.bio}
+                        </p>
+                      )}
+
+                      {author.lead && (
+                        <div className="text-[11px] text-inkMuted">
+                          Lead: {author.lead.displayName || author.lead.email}
+                        </div>
+                      )}
+
+                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2.5">
+                        <Link
+                          href={`/profile/${author._id}`}
+                          className="text-[11px] font-medium text-midTeal hover:underline dark:text-accentTeal"
                         >
-                          {authorSaving
-                            ? "Saving..."
-                            : editingAuthorId
-                            ? "Update Author"
-                            : "Create Author"}
-                        </button>
+                          View profile →
+                        </Link>
+                        <ResearcherSocialLogos
+                          links={{
+                            scholarLink: author.scholarLink,
+                            linkedinUrl: author.linkedinUrl,
+                            researchGateUrl: author.researchGateUrl,
+                          }}
+                          variant="icon"
+                        />
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === "reviewInformation" && (
+            <section>
+              <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+                Manage Team
+              </h1>
+              <p className="mt-1 mb-5 text-sm text-inkSecondary">
+                View all teams grouped by lead, along with assigned members and
+                the conferences they are leading.
+              </p>
+
+              {(memberMessage ||
+                memberError ||
+                newConfMessage ||
+                newConfError ||
+                confEditError) && (
+                <div className="mb-4 space-y-2">
+                  {memberMessage && (
+                    <Alert tone="success">{memberMessage}</Alert>
+                  )}
+                  {memberError && <Alert tone="error">{memberError}</Alert>}
+                  {newConfMessage && (
+                    <Alert tone="success">{newConfMessage}</Alert>
+                  )}
+                  {newConfError && <Alert tone="error">{newConfError}</Alert>}
+                  {confEditError && (
+                    <Alert tone="error">{confEditError}</Alert>
+                  )}
+                </div>
+              )}
+
+              {(teamsError || allConfsError) && (
+                <div className="mb-4 space-y-2">
+                  {teamsError && <Alert tone="error">{teamsError}</Alert>}
+                  {allConfsError && <Alert tone="error">{allConfsError}</Alert>}
+                </div>
+              )}
+
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold text-ink">
+                  Teams Overview
+                </h2>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    pill
+                    onClick={refreshTeams}
+                  >
+                    Refresh Teams
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    pill
+                    onClick={refreshAllConferences}
+                  >
+                    Refresh Conferences
+                  </Button>
+                </div>
+              </div>
+
+              {(teamsLoading || allConfsLoading) && (
+                <div className="mb-4 text-sm text-inkMuted">
+                  Loading team data...
+                </div>
+              )}
+
+              {!teamsLoading && teams.length === 0 && (
+                <div className="text-sm text-inkMuted">
+                  No teams found yet. Assign members under leads in the user
+                  management section.
+                </div>
+              )}
+
+              {!teamsLoading && teams.length > 0 && (
+                <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+                  {teams.map((team) => {
+                    const leadId = team.lead?._id;
+                    const leadConfs = allConfs.filter(
+                      (c) => c.lead && c.lead._id === leadId
+                    );
+
+                    return (
+                      <Card
+                        key={leadId}
+                        className="flex flex-col gap-3 p-4"
+                      >
+                        <div className="flex items-start justify-between gap-2 border-b border-hairline pb-3">
+                          <div>
+                            <div className="mb-1 text-xs uppercase tracking-wider text-midTeal dark:text-accentTeal">
+                              Team Lead
+                            </div>
+                            <Link
+                              href={`/profile/${leadId}`}
+                              className="text-lg font-semibold text-ink hover:text-midTeal dark:hover:text-accentTeal"
+                            >
+                              {team.lead?.displayName || "Unnamed Lead"}
+                            </Link>
+                            <div className="text-xs text-inkMuted">
+                              {team.lead?.email}
+                            </div>
+                          </div>
+                          <div className="flex flex-col items-end gap-2">
+                            <Badge tone="teal">
+                              Members: {team.members?.length || 0}
+                            </Badge>
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                pill
+                                onClick={() => handleAssignMemberClick(leadId)}
+                              >
+                                Assign Member
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                pill
+                                onClick={() =>
+                                  setOpenLeadForNewConf((prev) =>
+                                    prev === leadId ? null : leadId
+                                  )
+                                }
+                              >
+                                Add Conference
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="mb-2 text-xs font-semibold text-inkSecondary">
+                            Members
+                          </div>
+
+                          {openLeadForMemberForm === leadId && (
+                            <form
+                              onSubmit={handleCreateMemberUnderLead}
+                              className="mb-3 space-y-2 rounded-xl border border-dashed border-midTeal/40 bg-surfaceSubtle p-3 text-xs"
+                            >
+                              <div className="text-sm font-semibold text-ink">
+                                Assign New Member under this Lead
+                              </div>
+                              <input type="hidden" name="leadId" value={leadId} />
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <Input
+                                  type="text"
+                                  name="name"
+                                  placeholder="Name"
+                                  value={memberForm.name}
+                                  onChange={handleMemberFormChange}
+                                />
+                                <Input
+                                  type="email"
+                                  name="email"
+                                  placeholder="Email *"
+                                  required
+                                  value={memberForm.email}
+                                  onChange={handleMemberFormChange}
+                                />
+                                <Input
+                                  type="text"
+                                  name="mobile"
+                                  placeholder="Mobile"
+                                  value={memberForm.mobile}
+                                  onChange={handleMemberFormChange}
+                                />
+                                <Input
+                                  type="text"
+                                  name="studentId"
+                                  placeholder="Student ID"
+                                  value={memberForm.studentId}
+                                  onChange={handleMemberFormChange}
+                                />
+                                <Input
+                                  type="email"
+                                  name="studentEmail"
+                                  placeholder="Student Email"
+                                  value={memberForm.studentEmail}
+                                  onChange={handleMemberFormChange}
+                                />
+                              </div>
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  pill
+                                  onClick={() => {
+                                    setOpenLeadForMemberForm(null);
+                                    setMemberForm({
+                                      leadId: "",
+                                      name: "",
+                                      email: "",
+                                      mobile: "",
+                                      studentId: "",
+                                      studentEmail: "",
+                                    });
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  type="submit"
+                                  size="xs"
+                                  pill
+                                  disabled={memberSaving}
+                                >
+                                  {memberSaving ? "Saving..." : "Save Member"}
+                                </Button>
+                              </div>
+                            </form>
+                          )}
+
+                          {(!team.members || team.members.length === 0) && (
+                            <div className="text-xs text-inkMuted">
+                              No members assigned yet.
+                            </div>
+                          )}
+
+                          {team.members && team.members.length > 0 && (
+                            <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                              {team.members.map((m) => {
+                                const edit = memberEdits[m._id] || {
+                                  displayName: "",
+                                  mobile: "",
+                                  studentId: "",
+                                  studentEmail: "",
+                                };
+                                const isEditing = !!memberEdits[m._id];
+
+                                return (
+                                  <div
+                                    key={m._id}
+                                    className="rounded-xl border border-hairline bg-surfaceSubtle px-3 py-2 text-xs"
+                                  >
+                                    {isEditing ? (
+                                      <div className="space-y-1.5">
+                                        <Input
+                                          type="text"
+                                          value={edit.displayName}
+                                          onChange={(e) =>
+                                            handleMemberEditChange(
+                                              m._id,
+                                              "displayName",
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Name"
+                                        />
+                                        <Input
+                                          type="text"
+                                          value={edit.mobile}
+                                          onChange={(e) =>
+                                            handleMemberEditChange(
+                                              m._id,
+                                              "mobile",
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Mobile"
+                                        />
+                                        <Input
+                                          type="text"
+                                          value={edit.studentId}
+                                          onChange={(e) =>
+                                            handleMemberEditChange(
+                                              m._id,
+                                              "studentId",
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Student ID"
+                                        />
+                                        <Input
+                                          type="email"
+                                          value={edit.studentEmail}
+                                          onChange={(e) =>
+                                            handleMemberEditChange(
+                                              m._id,
+                                              "studentEmail",
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Student Email"
+                                        />
+                                        <div className="mt-1 flex gap-1.5">
+                                          <Button
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              handleSaveMemberEdit(m._id)
+                                            }
+                                            disabled={memberEditSaving}
+                                          >
+                                            {memberEditSaving
+                                              ? "Saving..."
+                                              : "Save"}
+                                          </Button>
+                                          <Button
+                                            variant="secondary"
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              setMemberEdits((prev) => {
+                                                const copy = { ...prev };
+                                                delete copy[m._id];
+                                                return copy;
+                                              })
+                                            }
+                                          >
+                                            Cancel
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className="font-semibold text-ink">
+                                          {m.displayName ||
+                                            m.name ||
+                                            "Unnamed Member"}
+                                        </div>
+                                        <div className="text-[11px] text-inkMuted">
+                                          ID: {m.studentId || "—"}
+                                        </div>
+                                        <div className="text-[11px] text-inkMuted">
+                                          Mobile: {m.mobile || "—"}
+                                        </div>
+                                        <div className="text-[11px] text-inkMuted">
+                                          Email: {m.studentEmail || m.email || "—"}
+                                        </div>
+                                        <div className="mt-1.5 flex gap-1.5">
+                                          <Button
+                                            variant="outline"
+                                            size="xs"
+                                            pill
+                                            onClick={() => startEditMember(m)}
+                                          >
+                                            Edit
+                                          </Button>
+                                          <Button
+                                            variant="danger"
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              handleRemoveMember(m._id)
+                                            }
+                                          >
+                                            Remove
+                                          </Button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="mb-2 text-xs font-semibold text-inkSecondary">
+                            Conferences
+                          </div>
+
+                          {openLeadForNewConf === leadId && (
+                            <form
+                              onSubmit={(e) =>
+                                handleCreateConferenceForLead(e, leadId, team)
+                              }
+                              className="mb-3 space-y-2 rounded-xl border border-dashed border-accentTeal/40 bg-surfaceSubtle p-3 text-xs"
+                            >
+                              <div className="text-sm font-semibold text-ink">
+                                Add Conference for this Team
+                              </div>
+                              <Input
+                                type="text"
+                                name="title"
+                                placeholder="Conference title"
+                                value={newConfForm.title}
+                                onChange={handleNewConfChange}
+                                required
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <Input
+                                  type="date"
+                                  name="date"
+                                  value={newConfForm.date}
+                                  onChange={handleNewConfChange}
+                                />
+                                <Select
+                                  name="status"
+                                  value={newConfForm.status}
+                                  onChange={handleNewConfChange}
+                                >
+                                  <option value="submitted">submitted</option>
+                                  <option value="accepted">accepted</option>
+                                  <option value="presented">presented</option>
+                                  <option value="published">published</option>
+                                </Select>
+                              </div>
+                              <Input
+                                type="url"
+                                name="link"
+                                placeholder="Conference link"
+                                value={newConfForm.link}
+                                onChange={handleNewConfChange}
+                              />
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  variant="secondary"
+                                  size="xs"
+                                  pill
+                                  onClick={() => {
+                                    setOpenLeadForNewConf(null);
+                                    setNewConfForm({
+                                      leadId: "",
+                                      title: "",
+                                      date: "",
+                                      link: "",
+                                      status: "submitted",
+                                    });
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  type="submit"
+                                  size="xs"
+                                  pill
+                                  disabled={newConfSaving}
+                                >
+                                  {newConfSaving ? "Saving..." : "Save"}
+                                </Button>
+                              </div>
+                            </form>
+                          )}
+
+                          {leadConfs.length === 0 && (
+                            <div className="text-xs text-inkMuted">
+                              No conferences created yet for this team.
+                            </div>
+                          )}
+
+                          {leadConfs.length > 0 && (
+                            <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
+                              {leadConfs.map((conf) => {
+                                const edit = confEdits[conf._id];
+                                const isEditing = !!edit;
+                                const confHref = safeUrl(conf.link);
+
+                                return (
+                                  <div
+                                    key={conf._id}
+                                    className="rounded-xl border border-hairline bg-surfaceSubtle px-3 py-2 text-xs"
+                                  >
+                                    {isEditing ? (
+                                      <div className="space-y-1.5">
+                                        <Input
+                                          type="text"
+                                          value={edit.title}
+                                          onChange={(e) =>
+                                            handleConfEditChange(
+                                              conf._id,
+                                              "title",
+                                              e.target.value
+                                            )
+                                          }
+                                        />
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                          <Input
+                                            type="date"
+                                            value={edit.date}
+                                            onChange={(e) =>
+                                              handleConfEditChange(
+                                                conf._id,
+                                                "date",
+                                                e.target.value
+                                              )
+                                            }
+                                          />
+                                          <Select
+                                            value={edit.status}
+                                            onChange={(e) =>
+                                              handleConfEditChange(
+                                                conf._id,
+                                                "status",
+                                                e.target.value
+                                              )
+                                            }
+                                          >
+                                            <option value="submitted">
+                                              submitted
+                                            </option>
+                                            <option value="accepted">
+                                              accepted
+                                            </option>
+                                            <option value="presented">
+                                              presented
+                                            </option>
+                                            <option value="published">
+                                              published
+                                            </option>
+                                          </Select>
+                                        </div>
+                                        <Input
+                                          type="url"
+                                          value={edit.link}
+                                          onChange={(e) =>
+                                            handleConfEditChange(
+                                              conf._id,
+                                              "link",
+                                              e.target.value
+                                            )
+                                          }
+                                          placeholder="Link"
+                                        />
+                                        <div className="mt-1 flex gap-1.5">
+                                          <Button
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              handleSaveConfEdit(conf._id)
+                                            }
+                                            disabled={confEditSaving}
+                                          >
+                                            {confEditSaving
+                                              ? "Saving..."
+                                              : "Save"}
+                                          </Button>
+                                          <Button
+                                            variant="secondary"
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              setConfEdits((prev) => {
+                                                const copy = { ...prev };
+                                                delete copy[conf._id];
+                                                return copy;
+                                              })
+                                            }
+                                          >
+                                            Cancel
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div className="line-clamp-2 font-semibold text-ink">
+                                          {conf.title}
+                                        </div>
+                                        <div className="mt-1 flex items-center justify-between">
+                                          <div className="text-[11px] text-inkMuted">
+                                            {conf.date
+                                              ? new Date(
+                                                  conf.date
+                                                ).toLocaleDateString()
+                                              : "No date"}
+                                          </div>
+                                          <Badge
+                                            tone={
+                                              conf.status === "published"
+                                                ? "success"
+                                                : conf.status === "presented"
+                                                ? "info"
+                                                : conf.status === "accepted"
+                                                ? "warning"
+                                                : "neutral"
+                                            }
+                                          >
+                                            {conf.status}
+                                          </Badge>
+                                        </div>
+                                        {confHref && (
+                                          <a
+                                            href={confHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="mt-1 inline-block text-[11px] font-medium text-midTeal hover:underline dark:text-accentTeal"
+                                          >
+                                            View link →
+                                          </a>
+                                        )}
+                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                          <Button
+                                            variant="outline"
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              startEditConference(conf)
+                                            }
+                                          >
+                                            Edit
+                                          </Button>
+                                          <Button
+                                            variant="danger"
+                                            size="xs"
+                                            pill
+                                            onClick={() =>
+                                              handleDeleteConference(conf._id)
+                                            }
+                                          >
+                                            Remove
+                                          </Button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+        </DashboardShell>
+
+        {isUserModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) cancelEditUser();
+            }}
+          >
+            <Card className="max-h-[90vh] w-full max-w-3xl overflow-y-auto shadow-elevated">
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-hairline bg-surface px-6 py-4">
+                <div>
+                  <h2 className="text-xl font-semibold text-ink">
+                    {editingUserId
+                      ? "Edit Team & User Profile"
+                      : "Add Meet the Team Member"}
+                  </h2>
+                  {editingUserId && (
+                    <Link
+                      href={`/profile/${editingUserId}`}
+                      className="text-xs font-medium text-midTeal hover:underline dark:text-accentTeal"
+                    >
+                      View public profile →
+                    </Link>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={cancelEditUser}
+                  aria-label="Close modal"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-hairline text-inkMuted hover:text-ink"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleSaveUserModal}
+                className="space-y-4 p-6 text-sm"
+              >
+                {userModalError && (
+                  <Alert tone="error">{userModalError}</Alert>
+                )}
+
+                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-hairline bg-surfaceSubtle p-4">
+                  <Avatar
+                    src={editingUserForm.photoUrl}
+                    name={
+                      editingUserForm.displayName ||
+                      editingUserForm.email ||
+                      "Member"
+                    }
+                    size="md"
+                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-inkSecondary hover:border-midTeal/40 hover:text-ink">
+                        <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>Upload Portrait Image</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleUserModalPhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                      {editingUserForm.photoUrl && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setAuthorForm({
-                              name: "",
-                              email: "",
-                              affiliation: "",
-                              leadId: "",
-                            });
-                            setEditingAuthorId(null);
-                            setShowAuthorForm(false);
-                          }}
-                          className="px-4 py-2 rounded-lg border border-gray-300 text-sm"
+                          onClick={() => handleEditUserChange("photoUrl", "")}
+                          className="text-xs text-inkMuted hover:text-ink"
                         >
-                          Cancel
+                          Clear Photo
                         </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-
-                {!allAuthorsLoading && allAuthors.length === 0 && (
-                  <div className="text-gray-500 text-sm">No authors found.</div>
-                )}
-
-                {!allAuthorsLoading && allAuthors.length > 0 && (
-                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {allAuthors.map((author) => (
-                      <div
-                        key={author._id}
-                        className="border border-gray-200 rounded-2xl bg-white shadow-sm px-4 py-3 text-xs flex flex-col gap-2"
-                      >
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <div className="font-semibold text-deepTeal text-sm">
-                              {author.name}
-                            </div>
-                            <div className="text-[11px] text-gray-600">
-                              {author.email}
-                            </div>
-                          </div>
-                          <div className="flex gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingAuthorId(author._id);
-                                setAuthorForm({
-                                  name: author.name || "",
-                                  email: author.email || "",
-                                  affiliation: author.affiliation || "",
-                                  leadId: author.lead?._id || "",
-                                });
-                                setShowAuthorForm(true);
-                              }}
-                              className="px-2 py-1 rounded text-[10px] bg-blue-50 text-blue-700 hover:bg-blue-100"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAuthor(author._id)}
-                              className="px-2 py-1 rounded text-[10px] bg-red-50 text-red-700 hover:bg-red-100"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-[11px] font-semibold text-gray-700">
-                            Affiliation
-                          </div>
-                          <div className="text-[11px] text-gray-600">
-                            {author.affiliation || "Not specified"}
-                          </div>
-                        </div>
-
-                        <div>
-                          <div className="text-[11px] font-semibold text-gray-700">
-                            Lead
-                          </div>
-                          <div className="text-[11px] text-gray-600">
-                            {author.lead?.displayName ||
-                              author.lead?.email ||
-                              "Unassigned"}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-
-            {activeSection === "reviewInformation" && (
-              <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-4">
-                  Manage Team
-                </h1>
-                <p className="text-gray-700 mb-4">
-                  View all teams grouped by lead. Each box shows a lead and all of
-                  their assigned members, along with the conferences they are
-                  leading.
-                </p>
-
-                {(memberMessage ||
-                  memberError ||
-                  newConfMessage ||
-                  newConfError ||
-                  confEditError) && (
-                  <div className="mb-4 space-y-2">
-                    {memberMessage && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                        {memberMessage}
-                      </div>
-                    )}
-                    {memberError && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                        {memberError}
-                      </div>
-                    )}
-                    {newConfMessage && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                        {newConfMessage}
-                      </div>
-                    )}
-                    {newConfError && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                        {newConfError}
-                      </div>
-                    )}
-                    {confEditError && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                        {confEditError}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {(teamsError || allConfsError) && (
-                  <div className="mb-4 space-y-2">
-                    {teamsError && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                        {teamsError}
-                      </div>
-                    )}
-                    {allConfsError && (
-                      <div className="px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                        {allConfsError}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-xl font-semibold text-deepTeal">
-                    Teams Overview
-                  </h2>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={refreshTeams}
-                      className="text-xs px-3 py-1 rounded-full border border-midTeal text-midTeal hover:bg-midTeal hover:text-white transition-colors"
-                    >
-                      Refresh Teams
-                    </button>
-                    <button
-                      type="button"
-                      onClick={refreshAllConferences}
-                      className="text-xs px-3 py-1 rounded-full border border-accentTeal text-accentTeal hover:bg-accentTeal hover:text-white transition-colors"
-                    >
-                      Refresh Conferences
-                    </button>
+                      )}
+                    </div>
+                    <Input
+                      type="text"
+                      placeholder="Or paste Photo URL (/Images/... or https://...)"
+                      value={editingUserForm.photoUrl}
+                      onChange={(e) =>
+                        handleEditUserChange("photoUrl", e.target.value)
+                      }
+                    />
                   </div>
                 </div>
 
-                {(teamsLoading || allConfsLoading) && (
-                  <div className="text-gray-500 text-sm mb-4">
-                    Loading team data...
-                  </div>
-                )}
-
-                {!teamsLoading && teams.length === 0 && (
-                  <div className="text-gray-500 text-sm">
-                    No teams found yet. Assign members under leads in the user
-                    management section.
-                  </div>
-                )}
-
-                {!teamsLoading && teams.length > 0 && (
-                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6">
-                    {teams.map((team) => {
-                      const leadId = team.lead?._id;
-                      const leadConfs = allConfs.filter(
-                        (c) => c.lead && c.lead._id === leadId
-                      );
-
-                      return (
-                        <div
-                          key={leadId}
-                          className="bg-white rounded-2xl shadow-md border border-gray-200 p-4 flex flex-col gap-3"
-                        >
-                          <div className="flex items-start justify-between gap-2 border-b border-gray-100 pb-3">
-                            <div>
-                              <div className="text-xs uppercase tracking-wider text-midTeal mb-1">
-                                Team Lead
-                              </div>
-                              <div className="text-lg font-semibold text-deepTeal">
-                                {team.lead?.displayName || "Unnamed Lead"}
-                              </div>
-                              <div className="text-xs text-gray-600">
-                                {team.lead?.email}
-                              </div>
-                            </div>
-                            <div className="flex flex-col items-end gap-2">
-                              <span className="px-2 py-1 rounded-full text-[11px] uppercase tracking-wide bg-midTeal/10 text-midTeal border border-midTeal/20">
-                                Members: {team.members?.length || 0}
-                              </span>
-                              <div className="flex flex-wrap gap-1 justify-end">
-                                <button
-                                  type="button"
-                                  onClick={() => handleAssignMemberClick(leadId)}
-                                  className="px-2 py-1 rounded-full text-[11px] border border-midTeal text-midTeal hover:bg-midTeal/10"
-                                >
-                                  Assign Member
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setOpenLeadForNewConf((prev) =>
-                                      prev === leadId ? null : leadId
-                                    )
-                                  }
-                                  className="px-2 py-1 rounded-full text-[11px] border border-accentTeal text-accentTeal hover:bg-accentTeal/10"
-                                >
-                                  Add Conference
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div>
-                            <div className="text-xs font-semibold text-gray-700 mb-2">
-                              Members
-                            </div>
-
-                            {openLeadForMemberForm === leadId && (
-                              <form
-                                onSubmit={handleCreateMemberUnderLead}
-                                className="mb-3 p-3 rounded-xl bg-slate-50 border border-dashed border-midTeal/40 space-y-2 text-xs"
-                              >
-                                <div className="font-semibold text-deepTeal text-sm">
-                                  Assign New Member under this Lead
-                                </div>
-                                <input type="hidden" name="leadId" value={leadId} />
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  <input
-                                    type="text"
-                                    name="name"
-                                    placeholder="Name"
-                                    value={memberForm.name}
-                                    onChange={handleMemberFormChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                  <input
-                                    type="email"
-                                    name="email"
-                                    placeholder="Email *"
-                                    required
-                                    value={memberForm.email}
-                                    onChange={handleMemberFormChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                  <input
-                                    type="text"
-                                    name="mobile"
-                                    placeholder="Mobile"
-                                    value={memberForm.mobile}
-                                    onChange={handleMemberFormChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                  <input
-                                    type="text"
-                                    name="studentId"
-                                    placeholder="Student ID"
-                                    value={memberForm.studentId}
-                                    onChange={handleMemberFormChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                  <input
-                                    type="email"
-                                    name="studentEmail"
-                                    placeholder="Student Email"
-                                    value={memberForm.studentEmail}
-                                    onChange={handleMemberFormChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                </div>
-                                <div className="flex justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenLeadForMemberForm(null);
-                                      setMemberForm({
-                                        leadId: "",
-                                        name: "",
-                                        email: "",
-                                        mobile: "",
-                                        studentId: "",
-                                        studentEmail: "",
-                                      });
-                                    }}
-                                    className="px-3 py-1 rounded-full border border-gray-300"
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="submit"
-                                    disabled={memberSaving}
-                                    className="px-3 py-1 rounded-full bg-midTeal text-white"
-                                  >
-                                    {memberSaving ? "Saving..." : "Save Member"}
-                                  </button>
-                                </div>
-                              </form>
-                            )}
-
-                            {(!team.members || team.members.length === 0) && (
-                              <div className="text-xs text-gray-500">
-                                No members assigned yet.
-                              </div>
-                            )}
-
-                            {team.members && team.members.length > 0 && (
-                              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                                {team.members.map((m) => {
-                                  const edit = memberEdits[m._id] || {
-                                    displayName: "",
-                                    mobile: "",
-                                    studentId: "",
-                                    studentEmail: "",
-                                  };
-                                  const isEditing = !!memberEdits[m._id];
-
-                                  return (
-                                    <div
-                                      key={m._id}
-                                      className="border border-gray-100 rounded-lg px-3 py-2 text-xs bg-slate-50"
-                                    >
-                                      {isEditing ? (
-                                        <>
-                                          <input
-                                            type="text"
-                                            value={edit.displayName}
-                                            onChange={(e) =>
-                                              handleMemberEditChange(
-                                                m._id,
-                                                "displayName",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300 text-xs"
-                                            placeholder="Name"
-                                          />
-                                          <input
-                                            type="text"
-                                            value={edit.mobile}
-                                            onChange={(e) =>
-                                              handleMemberEditChange(
-                                                m._id,
-                                                "mobile",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300 text-xs"
-                                            placeholder="Mobile"
-                                          />
-                                          <input
-                                            type="text"
-                                            value={edit.studentId}
-                                            onChange={(e) =>
-                                              handleMemberEditChange(
-                                                m._id,
-                                                "studentId",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300 text-xs"
-                                            placeholder="Student ID"
-                                          />
-                                          <input
-                                            type="email"
-                                            value={edit.studentEmail}
-                                            onChange={(e) =>
-                                              handleMemberEditChange(
-                                                m._id,
-                                                "studentEmail",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300 text-xs"
-                                            placeholder="Student Email"
-                                          />
-                                          <div className="flex gap-1 mt-1">
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                handleSaveMemberEdit(m._id)
-                                              }
-                                              disabled={memberEditSaving}
-                                              className="px-2 py-1 rounded-full bg-midTeal text-white text-[10px]"
-                                            >
-                                              {memberEditSaving ? "Saving..." : "Save"}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setMemberEdits((prev) => {
-                                                  const copy = { ...prev };
-                                                  delete copy[m._id];
-                                                  return copy;
-                                                })
-                                              }
-                                              className="px-2 py-1 rounded-full border border-gray-300 text-[10px]"
-                                            >
-                                              Cancel
-                                            </button>
-                                          </div>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <div className="font-semibold text-deepTeal">
-                                            {m.displayName || m.name || "Unnamed Member"}
-                                          </div>
-                                          <div className="text-[11px] text-gray-600">
-                                            ID: {m.studentId || "—"}
-                                          </div>
-                                          <div className="text-[11px] text-gray-600">
-                                            Mobile: {m.mobile || "—"}
-                                          </div>
-                                          <div className="text-[11px] text-gray-600">
-                                            Email: {m.studentEmail || m.email || "—"}
-                                          </div>
-                                          <div className="flex gap-1 mt-1">
-                                            <button
-                                              type="button"
-                                              onClick={() => startEditMember(m)}
-                                              className="px-2 py-1 rounded-full border border-midTeal text-midTeal text-[10px] hover:bg-midTeal/10"
-                                            >
-                                              Edit
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                handleRemoveMember(m._id)
-                                              }
-                                              className="px-2 py-1 rounded-full border border-red-400 text-red-500 text-[10px] hover:bg-red-50"
-                                            >
-                                              Remove
-                                            </button>
-                                          </div>
-                                        </>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-
-                          <div>
-                            <div className="text-xs font-semibold text-gray-700 mb-2">
-                              Conferences
-                            </div>
-
-                            {openLeadForNewConf === leadId && (
-                              <form
-                                onSubmit={(e) =>
-                                  handleCreateConferenceForLead(e, leadId, team)
-                                }
-                                className="mb-3 p-3 rounded-xl bg-slate-50 border border-dashed border-accentTeal/40 text-xs space-y-2"
-                              >
-                                <div className="font-semibold text-deepTeal text-sm">
-                                  Add Conference for this Team
-                                </div>
-                                <input
-                                  type="text"
-                                  name="title"
-                                  placeholder="Conference title"
-                                  value={newConfForm.title}
-                                  onChange={handleNewConfChange}
-                                  required
-                                  className="w-full px-2 py-1 rounded border border-gray-300"
-                                />
-                                <div className="grid grid-cols-2 gap-2">
-                                  <input
-                                    type="date"
-                                    name="date"
-                                    value={newConfForm.date}
-                                    onChange={handleNewConfChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  />
-                                  <select
-                                    name="status"
-                                    value={newConfForm.status}
-                                    onChange={handleNewConfChange}
-                                    className="px-2 py-1 rounded border border-gray-300"
-                                  >
-                                    <option value="submitted">submitted</option>
-                                    <option value="accepted">accepted</option>
-                                    <option value="presented">presented</option>
-                                    <option value="published">published</option>
-                                  </select>
-                                </div>
-                                <input
-                                  type="url"
-                                  name="link"
-                                  placeholder="Conference link"
-                                  value={newConfForm.link}
-                                  onChange={handleNewConfChange}
-                                  className="w-full px-2 py-1 rounded border border-gray-300"
-                                />
-                                <div className="flex justify-end gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpenLeadForNewConf(null);
-                                      setNewConfForm({
-                                        leadId: "",
-                                        title: "",
-                                        date: "",
-                                        link: "",
-                                        status: "submitted",
-                                      });
-                                    }}
-                                    className="px-3 py-1 rounded-full border border-gray-300"
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="submit"
-                                    disabled={newConfSaving}
-                                    className="px-3 py-1 rounded-full bg-accentTeal text-white"
-                                  >
-                                    {newConfSaving ? "Saving..." : "Save"}
-                                  </button>
-                                </div>
-                              </form>
-                            )}
-
-                            {leadConfs.length === 0 && (
-                              <div className="text-xs text-gray-500">
-                                No conferences created yet for this team.
-                              </div>
-                            )}
-
-                            {leadConfs.length > 0 && (
-                              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                                {leadConfs.map((conf) => {
-                                  const edit = confEdits[conf._id];
-                                  const isEditing = !!edit;
-                                  const confHref = safeUrl(conf.link);
-
-                                  return (
-                                    <div
-                                      key={conf._id}
-                                      className="border border-gray-100 rounded-lg px-3 py-2 text-xs bg-white"
-                                    >
-                                      {isEditing ? (
-                                        <>
-                                          <input
-                                            type="text"
-                                            value={edit.title}
-                                            onChange={(e) =>
-                                              handleConfEditChange(
-                                                conf._id,
-                                                "title",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300"
-                                          />
-                                          <div className="grid grid-cols-2 gap-1 mb-1">
-                                            <input
-                                              type="date"
-                                              value={edit.date}
-                                              onChange={(e) =>
-                                                handleConfEditChange(
-                                                  conf._id,
-                                                  "date",
-                                                  e.target.value
-                                                )
-                                              }
-                                              className="px-2 py-1 rounded border border-gray-300"
-                                            />
-                                            <select
-                                              value={edit.status}
-                                              onChange={(e) =>
-                                                handleConfEditChange(
-                                                  conf._id,
-                                                  "status",
-                                                  e.target.value
-                                                )
-                                              }
-                                              className="px-2 py-1 rounded border border-gray-300"
-                                            >
-                                              <option value="submitted">submitted</option>
-                                              <option value="accepted">accepted</option>
-                                              <option value="presented">presented</option>
-                                              <option value="published">published</option>
-                                            </select>
-                                          </div>
-                                          <input
-                                            type="url"
-                                            value={edit.link}
-                                            onChange={(e) =>
-                                              handleConfEditChange(
-                                                conf._id,
-                                                "link",
-                                                e.target.value
-                                              )
-                                            }
-                                            className="w-full mb-1 px-2 py-1 rounded border border-gray-300"
-                                            placeholder="Link"
-                                          />
-                                          <div className="flex gap-1 mt-1">
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                handleSaveConfEdit(conf._id)
-                                              }
-                                              disabled={confEditSaving}
-                                              className="px-2 py-1 rounded-full bg-midTeal text-white text-[10px]"
-                                            >
-                                              {confEditSaving ? "Saving..." : "Save"}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setConfEdits((prev) => {
-                                                  const copy = { ...prev };
-                                                  delete copy[conf._id];
-                                                  return copy;
-                                                })
-                                              }
-                                              className="px-2 py-1 rounded-full border border-gray-300 text-[10px]"
-                                            >
-                                              Cancel
-                                            </button>
-                                          </div>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <div className="font-semibold text-deepTeal line-clamp-2">
-                                            {conf.title}
-                                          </div>
-                                          <div className="flex items-center justify-between mt-1">
-                                            <div className="text-[11px] text-gray-600">
-                                              {conf.date
-                                                ? new Date(
-                                                    conf.date
-                                                  ).toLocaleDateString()
-                                                : "No date"}
-                                            </div>
-                                            <span
-                                              className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wide ${
-                                                conf.status === "published"
-                                                  ? "bg-green-50 text-green-700 border border-green-200"
-                                                  : conf.status === "presented"
-                                                  ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                                  : conf.status === "accepted"
-                                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                                  : "bg-gray-100 text-gray-700 border border-gray-200"
-                                              }`}
-                                            >
-                                              {conf.status}
-                                            </span>
-                                          </div>
-                                          {confHref && (
-                                            <a
-                                              href={confHref}
-                                              target="_blank"
-                                              rel="noopener noreferrer"
-                                              className="text-[11px] text-accentTeal hover:underline mt-1 inline-block"
-                                            >
-                                              View link →
-                                            </a>
-                                          )}
-                                          <div className="flex flex-wrap gap-1 mt-1">
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                startEditConference(conf)
-                                              }
-                                              className="px-2 py-1 rounded-full border border-midTeal text-midTeal text-[10px] hover:bg-midTeal/10"
-                                            >
-                                              Edit
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                handleDeleteConference(conf._id)
-                                              }
-                                              className="px-2 py-1 rounded-full border border-red-400 text-red-500 text-[10px] hover:bg-red-50"
-                                            >
-                                              Remove
-                                            </button>
-                                          </div>
-                                        </>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
-          </div>
-
-          {isUserModalOpen && editingUserId && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-              <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6">
-                <h2 className="text-xl font-semibold text-deepTeal mb-4">
-                  Edit User Information
-                </h2>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const u = users.find((x) => x._id === editingUserId);
-                    if (u) handleSaveUserEdit(u);
-                  }}
-                  className="space-y-3 text-sm"
-                >
+                <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      value={editingUserForm.email}
-                      onChange={(e) =>
-                        handleEditUserChange("email", e.target.value)
-                      }
-                      disabled={
-                        users.find((u) => u._id === editingUserId)?.email ===
-                        ROOT_ADMIN_EMAIL
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Name
-                    </label>
-                    <input
+                    <FieldLabel>Full Name *</FieldLabel>
+                    <Input
                       type="text"
+                      required={!editingUserId}
                       value={editingUserForm.displayName}
                       onChange={(e) =>
                         handleEditUserChange("displayName", e.target.value)
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
+                      placeholder="e.g., Dr. Md. Obaidur Rahaman"
                     />
                   </div>
-
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Mobile
-                    </label>
-                    <input
+                    <FieldLabel>Designation / Title</FieldLabel>
+                    <Input
                       type="text"
-                      value={editingUserForm.mobile}
+                      placeholder="e.g., Lab Director & Founder, Research Lead"
+                      value={editingUserForm.designation}
                       onChange={(e) =>
-                        handleEditUserChange("mobile", e.target.value)
+                        handleEditUserChange("designation", e.target.value)
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     />
                   </div>
+                </div>
 
+                <div className="grid gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Student ID
-                    </label>
-                    <input
-                      type="text"
-                      value={editingUserForm.studentId}
+                    <FieldLabel>Meet the Team Section</FieldLabel>
+                    <Select
+                      value={editingUserForm.teamGroup}
                       onChange={(e) =>
-                        handleEditUserChange("studentId", e.target.value)
+                        handleEditUserChange("teamGroup", e.target.value)
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                    />
+                    >
+                      {TEAM_GROUPS.map((group) => (
+                        <option key={group} value={group}>
+                          {TEAM_GROUP_LABELS[group]}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Student Email
-                    </label>
-                    <input
-                      type="email"
-                      value={editingUserForm.studentEmail}
-                      onChange={(e) =>
-                        handleEditUserChange("studentEmail", e.target.value)
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">
-                      Role
-                    </label>
-                    <select
+                    <FieldLabel>Role</FieldLabel>
+                    <Select
                       value={editingUserForm.role}
                       onChange={(e) =>
                         handleEditUserChange("role", e.target.value)
                       }
                       disabled={
+                        Boolean(editingUserId) &&
                         users.find((u) => u._id === editingUserId)?.email ===
-                        ROOT_ADMIN_EMAIL
+                          ROOT_ADMIN_EMAIL
                       }
-                      className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-midTeal/50"
                     >
                       {ROLES.map((r) => (
                         <option key={r} value={r}>
                           {r}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
+                  <div>
+                    <FieldLabel>Display Order</FieldLabel>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      value={editingUserForm.displayOrder}
+                      onChange={(e) =>
+                        handleEditUserChange(
+                          "displayOrder",
+                          Number(e.target.value) || 100
+                        )
+                      }
+                    />
+                  </div>
+                </div>
 
-                  <div className="flex justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={cancelEditUser}
-                      className="px-4 py-2 rounded-full border border-gray-300 text-xs text-gray-700 hover:bg-gray-50"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={userEditLoading}
-                      className="px-4 py-2 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white text-xs font-medium hover:shadow-lg transition-shadow disabled:opacity-60"
-                    >
-                      {userEditLoading ? "Saving..." : "Save Changes"}
-                    </button>
+                <div>
+                  <FieldLabel>Affiliation</FieldLabel>
+                  <Textarea
+                    rows={2}
+                    placeholder="Department, University, City, Country"
+                    value={editingUserForm.affiliation}
+                    onChange={(e) =>
+                      handleEditUserChange("affiliation", e.target.value)
+                    }
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel>Description / Bio (shown in Meet the Team popup)</FieldLabel>
+                  <Textarea
+                    rows={3}
+                    placeholder="Short biography and research focus..."
+                    value={editingUserForm.bio}
+                    onChange={(e) => handleEditUserChange("bio", e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <FieldLabel>Research Interests (comma-separated)</FieldLabel>
+                  <Input
+                    type="text"
+                    placeholder="Neural Engineering, Explainable AI, IoT"
+                    value={editingUserForm.researchInterests}
+                    onChange={(e) =>
+                      handleEditUserChange("researchInterests", e.target.value)
+                    }
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel>Google Scholar URL or ID</FieldLabel>
+                    <Input
+                      type="text"
+                      placeholder="Scholar ID or https://scholar.google.com/..."
+                      value={editingUserForm.scholarLink}
+                      onChange={(e) =>
+                        handleEditUserChange("scholarLink", e.target.value)
+                      }
+                    />
                   </div>
-                </form>
-              </div>
-            </div>
-          )}
-        </div>
+                  <div>
+                    <FieldLabel>LinkedIn URL</FieldLabel>
+                    <Input
+                      type="url"
+                      placeholder="https://www.linkedin.com/in/..."
+                      value={editingUserForm.linkedinUrl}
+                      onChange={(e) =>
+                        handleEditUserChange("linkedinUrl", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>ResearchGate URL</FieldLabel>
+                    <Input
+                      type="url"
+                      placeholder="https://www.researchgate.net/profile/..."
+                      value={editingUserForm.researchGateUrl}
+                      onChange={(e) =>
+                        handleEditUserChange("researchGateUrl", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>ORCID ID or URL</FieldLabel>
+                    <Input
+                      type="text"
+                      placeholder="0000-0000-0000-0000"
+                      value={editingUserForm.orcidUrl}
+                      onChange={(e) =>
+                        handleEditUserChange("orcidUrl", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Personal Website</FieldLabel>
+                    <Input
+                      type="url"
+                      placeholder="https://..."
+                      value={editingUserForm.websiteUrl}
+                      onChange={(e) =>
+                        handleEditUserChange("websiteUrl", e.target.value)
+                      }
+                    />
+                  </div>
+                  <div>
+                    <FieldLabel>Public Contact Email</FieldLabel>
+                    <Input
+                      type="email"
+                      placeholder="Optional public email"
+                      value={editingUserForm.publicEmail}
+                      onChange={(e) =>
+                        handleEditUserChange("publicEmail", e.target.value)
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 border-t border-hairline pt-3 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel>
+                      Account Email{" "}
+                      {!editingUserId && "(optional if showcase-only)"}
+                    </FieldLabel>
+                    <Input
+                      type="email"
+                      value={editingUserForm.email}
+                      onChange={(e) =>
+                        handleEditUserChange("email", e.target.value)
+                      }
+                      disabled={
+                        Boolean(editingUserId) &&
+                        users.find((u) => u._id === editingUserId)?.email ===
+                          ROOT_ADMIN_EMAIL
+                      }
+                    />
+                  </div>
+                  {editingUserId && (
+                    <div>
+                      <FieldLabel>Mobile</FieldLabel>
+                      <Input
+                        type="text"
+                        value={editingUserForm.mobile}
+                        onChange={(e) =>
+                          handleEditUserChange("mobile", e.target.value)
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {editingUserId && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <FieldLabel>Student ID</FieldLabel>
+                      <Input
+                        type="text"
+                        value={editingUserForm.studentId}
+                        onChange={(e) =>
+                          handleEditUserChange("studentId", e.target.value)
+                        }
+                      />
+                    </div>
+                    <div>
+                      <FieldLabel>Student Email</FieldLabel>
+                      <Input
+                        type="email"
+                        value={editingUserForm.studentEmail}
+                        onChange={(e) =>
+                          handleEditUserChange("studentEmail", e.target.value)
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-5 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-inkSecondary">
+                    <input
+                      type="checkbox"
+                      checked={editingUserForm.showOnHomepage}
+                      onChange={(e) =>
+                        handleEditUserChange("showOnHomepage", e.target.checked)
+                      }
+                      className="h-4 w-4 rounded border-hairline text-midTeal focus:ring-midTeal"
+                    />
+                    Show on homepage Meet the Team
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-inkSecondary">
+                    <input
+                      type="checkbox"
+                      checked={editingUserForm.isFoundingMember}
+                      onChange={(e) =>
+                        handleEditUserChange(
+                          "isFoundingMember",
+                          e.target.checked
+                        )
+                      }
+                      className="h-4 w-4 rounded border-hairline text-midTeal focus:ring-midTeal"
+                    />
+                    Founding Member
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-hairline pt-4">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    pill
+                    onClick={cancelEditUser}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    pill
+                    disabled={userEditLoading}
+                  >
+                    {userEditLoading
+                      ? "Saving..."
+                      : editingUserId
+                        ? "Save Changes"
+                        : "Add Member"}
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
+        )}
       </Layout>
     </ProtectedRoute>
   );

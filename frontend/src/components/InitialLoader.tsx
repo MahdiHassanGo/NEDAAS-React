@@ -98,14 +98,14 @@ export default function InitialLoader() {
       role="status"
       aria-live="polite"
       aria-label="Loading NEDAAS Lab"
-      className={`fixed inset-0 z-[100] flex items-center justify-center bg-lightBg transition-opacity duration-300 ${
+      className={`fixed inset-0 z-[100] flex items-center justify-center bg-canvas transition-opacity duration-300 ${
         phase === "fading" ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
       <div className="flex flex-col items-center gap-5 px-6 text-center">
         <div className="relative flex h-16 w-16 items-center justify-center">
           <span
-            className={`absolute inset-0 rounded-full border-2 border-slate-200 border-t-midTeal ${
+            className={`absolute inset-0 rounded-full border-2 border-hairline border-t-midTeal ${
               reduceMotion ? "" : "animate-spin"
             }`}
           />
@@ -120,15 +120,15 @@ export default function InitialLoader() {
         </div>
 
         <div className="space-y-1">
-          <p className="font-outfit text-base font-bold tracking-tight text-deepTeal">
+          <p className="font-outfit text-base font-bold tracking-tight text-ink">
             NEDAAS Lab
           </p>
-          <p className="text-xs font-medium text-slate-500">
+          <p className="text-xs font-medium text-inkMuted">
             Loading workspace &amp; assets
           </p>
         </div>
 
-        <div className="h-[3px] w-48 overflow-hidden rounded-full bg-slate-200/80">
+        <div className="h-[3px] w-48 overflow-hidden rounded-full bg-surfaceSubtle">
           <div
             className="h-full rounded-full bg-gradient-to-r from-midTeal to-accentTeal transition-[width] duration-200 ease-out"
             style={{ width: `${progress}%` }}

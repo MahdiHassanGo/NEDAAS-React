@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError, requireAuth } from "@/lib/auth";
+import { syncAuthorsFromPublicationPayload } from "@/lib/teamDirectory";
 import {
   authorsPayloadSchema,
   httpUrlSchema,
@@ -49,10 +50,14 @@ export async function POST(req: Request) {
 
   const d = parsed.data;
   try {
+    const syncedAuthors = await syncAuthorsFromPublicationPayload(
+      d.authors,
+      auth.user._id
+    );
     const pub = await Publication.create({
       meta: d.meta,
       title: d.title,
-      authors: d.authors,
+      authors: syncedAuthors,
       description: d.description,
       tag: d.tag,
       link: d.link,

@@ -1,8 +1,23 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  CalendarDays,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  UserCircle,
+  Users,
+} from "lucide-react";
+import { DashboardShell } from "@/components/DashboardShell";
 import Layout from "@/components/Layout";
+import { ProfileEditor } from "@/components/ProfileEditor";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { Alert } from "@/components/ui/Alert";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { FieldLabel, Input, Select, Textarea } from "@/components/ui/FormField";
 import { useAuth } from "@/context/AuthContext";
 import {
   getDirectorConferences,
@@ -279,117 +294,96 @@ export default function DirectorDashboardPage() {
 
   return (
     <ProtectedRoute allowedRoles={["director", "admin"]}>
-      <Layout>
-        <div className="flex min-h-[calc(100vh-4rem)] pt-4">
-          <div className="group relative">
-            <div className="h-full bg-deepTeal text-white w-16 group-hover:w-64 transition-all duration-300 flex flex-col py-6 overflow-hidden">
-              <div className="px-4 mb-8 whitespace-nowrap">
-                <span className="hidden group-hover:inline font-semibold text-lg">
-                  Director Panel
-                </span>
-                <span className="inline group-hover:hidden font-semibold text-xl">
-                  D
-                </span>
-              </div>
+      <Layout fullWidth>
+        <DashboardShell
+          title="Director Panel"
+          activeSection={activeSection}
+          onSelect={setActiveSection}
+          items={[
+            { id: "overview", label: "Conference Overview", icon: FileText },
+            { id: "authors", label: "Authors Overview", icon: Users },
+            { id: "calendar", label: "Conference Calendar", icon: CalendarDays },
+            { id: "profile", label: "My Profile", icon: UserCircle },
+          ]}
+        >
+          <div className="space-y-6">
+            {activeSection === "profile" && <ProfileEditor />}
 
-              {[
-                { id: "overview", label: "Conference Overview" },
-                { id: "authors", label: "Authors Overview" },
-                { id: "calendar", label: "Conference Calendar" },
-              ].map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveSection(item.id)}
-                  className={`flex items-center gap-3 px-4 py-2 text-sm whitespace-nowrap transition-colors ${
-                    activeSection === item.id
-                      ? "bg-white/15 font-semibold"
-                      : "hover:bg-white/10"
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full bg-accentTeal" />
-                  <span className="hidden group-hover:inline">{item.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 p-6 md:p-8 bg-slate-50">
             {activeSection === "overview" && (
               <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-2">
+                <h1 className="mb-2 text-2xl font-bold text-ink sm:text-3xl">
                   Conference Overview
                 </h1>
-                <p className="text-gray-700 mb-4 text-sm">
+                <p className="mb-4 text-sm text-inkSecondary">
                   View all conferences submitted by leads. Director can{" "}
-                  <span className="font-semibold">see</span> all details (lead,
-                  authors, status, links) but cannot edit them here.
+                  <span className="font-semibold text-ink">see</span> all details (lead,
+                  authors, status, links) in read-only mode.
                 </p>
 
                 {confsError && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {confsError}
+                  <div className="mb-3">
+                    <Alert tone="error">{confsError}</Alert>
                   </div>
                 )}
 
                 {confsLoading && (
-                  <div className="text-gray-500 text-sm">Loading conferences…</div>
+                  <div className="text-sm text-inkMuted">Loading conferences…</div>
                 )}
 
                 {!confsLoading && confs.length === 0 && (
-                  <div className="text-gray-500 text-sm">No conferences found yet.</div>
+                  <div className="text-sm text-inkMuted">No conferences found yet.</div>
                 )}
 
                 {!confsLoading && confs.length > 0 && (
-                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {confs.map((conf) => {
                       const confHref = safeUrl(conf.link);
                       return (
-                        <div
+                        <Card
                           key={conf._id}
-                          className="border border-gray-200 rounded-2xl bg-white shadow-sm px-4 py-3 text-xs flex flex-col gap-2"
+                          className="flex flex-col gap-2 px-4 py-3 text-xs"
                         >
-                          <div className="flex justify-between items-start gap-2">
+                          <div className="flex items-start justify-between gap-2">
                             <div>
-                              <div className="font-semibold text-deepTeal text-sm line-clamp-2">
+                              <div className="line-clamp-2 text-sm font-semibold text-ink">
                                 {conf.title}
                               </div>
-                              <div className="text-[11px] text-gray-600">
+                              <div className="text-[11px] text-inkMuted">
                                 {formatDateLabel(conf.date)}
                               </div>
                             </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wide ${
+                            <Badge
+                              tone={
                                 conf.status === "published"
-                                  ? "bg-green-50 text-green-700 border border-green-200"
+                                  ? "success"
                                   : conf.status === "presented"
-                                  ? "bg-blue-50 text-blue-700 border border-blue-200"
-                                  : conf.status === "accepted"
-                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
-                                  : "bg-gray-100 text-gray-700 border border-gray-200"
-                              }`}
+                                    ? "info"
+                                    : conf.status === "accepted"
+                                      ? "warning"
+                                      : "neutral"
+                              }
                             >
                               {conf.status}
-                            </span>
+                            </Badge>
                           </div>
 
                           <div>
-                            <div className="text-[11px] font-semibold text-gray-700">
+                            <div className="text-[11px] font-semibold text-inkSecondary">
                               Lead
                             </div>
-                            <div className="text-[11px] text-gray-700">
+                            <div className="text-[11px] text-ink">
                               {conf.lead?.displayName || conf.lead?.email || "—"}
                             </div>
-                            <div className="text-[11px] text-gray-500">
+                            <div className="text-[11px] text-inkMuted">
                               {conf.lead?.email}
                             </div>
                           </div>
 
                           <div>
-                            <div className="text-[11px] font-semibold text-gray-700">
+                            <div className="text-[11px] font-semibold text-inkSecondary">
                               Team Authors
                             </div>
-                            <div className="text-[11px] text-gray-600">
+                            <div className="text-[11px] text-inkMuted">
                               {conf.authors && conf.authors.length > 0
                                 ? conf.authors
                                     .map((a) => a.displayName || a.email || "Unnamed member")
@@ -399,10 +393,10 @@ export default function DirectorDashboardPage() {
                           </div>
 
                           <div>
-                            <div className="text-[11px] font-semibold text-gray-700">
+                            <div className="text-[11px] font-semibold text-inkSecondary">
                               External Authors
                             </div>
-                            <div className="text-[11px] text-gray-600">
+                            <div className="text-[11px] text-inkMuted">
                               {conf.extraAuthors && conf.extraAuthors.length > 0
                                 ? conf.extraAuthors
                                     .map(
@@ -418,16 +412,17 @@ export default function DirectorDashboardPage() {
                               href={confHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="mt-1 text-[11px] text-accentTeal hover:underline"
+                              className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-midTeal hover:underline dark:text-accentTeal"
                             >
-                              Open conference website →
+                              <span>Open conference website</span>
+                              <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
                             </a>
                           )}
 
-                          <div className="mt-1 text-[10px] text-gray-400 italic">
+                          <div className="mt-1 text-[10px] italic text-inkMuted">
                             Read-only view (changes must be done by respective lead or admin).
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
@@ -437,72 +432,80 @@ export default function DirectorDashboardPage() {
 
             {activeSection === "authors" && (
               <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-2">
+                <h1 className="mb-2 text-2xl font-bold text-ink sm:text-3xl">
                   Authors Overview
                 </h1>
-                <p className="text-gray-700 mb-4 text-sm">
-                  View all authors created by leads. Director can{" "}
-                  <span className="font-semibold">see</span> all author details but cannot edit them here.
+                <p className="mb-4 text-sm text-inkSecondary">
+                  View all external authors created by leads along with their Google Scholar profiles.
                 </p>
 
                 {authorsError && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {authorsError}
+                  <div className="mb-3">
+                    <Alert tone="error">{authorsError}</Alert>
                   </div>
                 )}
 
                 {authorsLoading && (
-                  <div className="text-gray-500 text-sm">Loading authors…</div>
+                  <div className="text-sm text-inkMuted">Loading authors…</div>
                 )}
 
                 {!authorsLoading && authors.length === 0 && (
-                  <div className="text-gray-500 text-sm">No authors found yet.</div>
+                  <div className="text-sm text-inkMuted">No authors found yet.</div>
                 )}
 
                 {!authorsLoading && authors.length > 0 && (
-                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {authors.map((author) => (
-                      <div
-                        key={author._id}
-                        className="border border-gray-200 rounded-2xl bg-white shadow-sm px-4 py-3 text-xs flex flex-col gap-2"
-                      >
-                        <div className="flex justify-between items-start gap-2">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {authors.map((author) => {
+                      const scholarHref = safeUrl(author.scholarLink);
+                      return (
+                        <Card
+                          key={author._id}
+                          className="flex flex-col gap-2 px-4 py-3 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-semibold text-ink">
+                                {author.name}
+                              </div>
+                              <div className="text-[11px] text-inkMuted">
+                                {author.email || "No email"}
+                              </div>
+                            </div>
+                            <Badge tone="neutral">Author</Badge>
+                          </div>
+
                           <div>
-                            <div className="font-semibold text-deepTeal text-sm">
-                              {author.name}
+                            <div className="text-[11px] font-semibold text-inkSecondary">
+                              Affiliation
                             </div>
-                            <div className="text-[11px] text-gray-600">
-                              {author.email}
+                            <div className="text-[11px] text-inkMuted">
+                              {author.affiliation || "Not specified"}
                             </div>
                           </div>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wide bg-gray-100 text-gray-700 border border-gray-200">
-                            Author
-                          </span>
-                        </div>
 
-                        <div>
-                          <div className="text-[11px] font-semibold text-gray-700">
-                            Affiliation
+                          <div>
+                            <div className="text-[11px] font-semibold text-inkSecondary">
+                              Lead
+                            </div>
+                            <div className="text-[11px] text-inkMuted">
+                              {author.lead?.displayName || author.lead?.email || "—"}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-gray-600">
-                            {author.affiliation || "Not specified"}
-                          </div>
-                        </div>
 
-                        <div>
-                          <div className="text-[11px] font-semibold text-gray-700">
-                            Lead
-                          </div>
-                          <div className="text-[11px] text-gray-600">
-                            {author.lead?.displayName || author.lead?.email || "—"}
-                          </div>
-                        </div>
-
-                        <div className="mt-1 text-[10px] text-gray-400 italic">
-                          Read-only view (changes must be done by respective lead or admin).
-                        </div>
-                      </div>
-                    ))}
+                          {scholarHref && (
+                            <a
+                              href={scholarHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-midTeal hover:underline dark:text-accentTeal"
+                            >
+                              <GraduationCap className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <span>Google Scholar Profile</span>
+                            </a>
+                          )}
+                        </Card>
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -510,188 +513,172 @@ export default function DirectorDashboardPage() {
 
             {activeSection === "calendar" && (
               <section>
-                <h1 className="text-3xl font-bold text-deepTeal mb-2">
+                <h1 className="mb-2 text-2xl font-bold text-ink sm:text-3xl">
                   Conference Calendar
                 </h1>
-                <p className="text-gray-700 mb-4 text-sm">
-                  Plan and track conferences in a calendar view. Director can{" "}
-                  <span className="font-semibold">
-                    add, edit, delete calendar entries
-                  </span>{" "}
-                  and filter by status: Submitted, Camera Ready submission, Registered, Presented.
+                <p className="mb-4 text-sm text-inkSecondary">
+                  Plan and track conferences in a calendar view. Add, edit, delete calendar entries and filter by status.
                 </p>
 
                 {calendarError && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
-                    {calendarError}
+                  <div className="mb-3">
+                    <Alert tone="error">{calendarError}</Alert>
                   </div>
                 )}
                 {calendarMessage && (
-                  <div className="mb-3 px-4 py-2 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200">
-                    {calendarMessage}
+                  <div className="mb-3">
+                    <Alert tone="success">{calendarMessage}</Alert>
                   </div>
                 )}
 
-                <div className="grid lg:grid-cols-[1.1fr_1.4fr] gap-6">
+                <div className="grid gap-6 lg:grid-cols-[1.1fr_1.4fr]">
                   <div className="space-y-4">
-                    <form
-                      onSubmit={handleCalendarSubmit}
-                      className="bg-white rounded-2xl shadow-md border border-gray-200 p-4 space-y-3"
-                    >
-                      <h2 className="text-lg font-semibold text-deepTeal mb-1">
-                        {editingEventId ? "Edit Calendar Entry" : "Add Conference to Calendar"}
-                      </h2>
-                      <p className="text-[11px] text-gray-600 mb-1">
-                        Write the conference name and select or type the date{" "}
-                        <span className="font-semibold">(mm/dd/yyyy)</span>. Choose the status to organize the calendar view.
-                      </p>
+                    <Card className="p-4">
+                      <form onSubmit={handleCalendarSubmit} className="space-y-3">
+                        <h2 className="mb-1 text-lg font-semibold text-ink">
+                          {editingEventId ? "Edit Calendar Entry" : "Add Conference to Calendar"}
+                        </h2>
+                        <p className="mb-1 text-[11px] text-inkMuted">
+                          Write the conference name and select the date. Choose the status to organize the calendar view.
+                        </p>
 
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Conference Name
-                        </label>
-                        <input
-                          type="text"
-                          name="title"
-                          value={eventForm.title}
-                          onChange={handleEventFormChange}
-                          required
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/40"
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">
-                            Date (mm/dd/yyyy)
-                          </label>
-                          <input
-                            type="date"
-                            name="date"
-                            value={eventForm.date}
+                          <FieldLabel>Conference Name</FieldLabel>
+                          <Input
+                            type="text"
+                            name="title"
+                            value={eventForm.title}
                             onChange={handleEventFormChange}
                             required
-                            className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/40"
                           />
                         </div>
-                        <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">
-                            Status
-                          </label>
-                          <select
-                            name="status"
-                            value={eventForm.status}
-                            onChange={handleEventFormChange}
-                            className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/40"
-                          >
-                            {CALENDAR_STATUS_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <FieldLabel>Date</FieldLabel>
+                            <Input
+                              type="date"
+                              name="date"
+                              value={eventForm.date}
+                              onChange={handleEventFormChange}
+                              required
+                            />
+                          </div>
+                          <div>
+                            <FieldLabel>Status</FieldLabel>
+                            <Select
+                              name="status"
+                              value={eventForm.status}
+                              onChange={handleEventFormChange}
+                            >
+                              {CALENDAR_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
                         </div>
-                      </div>
 
-                      <div>
-                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                          Note (optional)
-                        </label>
-                        <textarea
-                          name="note"
-                          value={eventForm.note}
-                          onChange={handleEventFormChange}
-                          rows={2}
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-midTeal/40"
-                        />
-                      </div>
+                        <div>
+                          <FieldLabel>Note (optional)</FieldLabel>
+                          <Textarea
+                            name="note"
+                            value={eventForm.note}
+                            onChange={handleEventFormChange}
+                            rows={2}
+                          />
+                        </div>
 
-                      <div className="flex justify-between items-center gap-3 mt-1">
-                        <div className="flex flex-wrap gap-1 text-[10px] text-gray-500">
-                          <span>Filter:</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCalendarFilterChange("all")}
-                            className={`px-2 py-0.5 rounded-full border text-[10px] ${
-                              filterStatus === "all"
-                                ? "bg-midTeal text-white border-midTeal"
-                                : "border-gray-300 text-gray-700 hover:bg-gray-100"
-                            }`}
-                          >
-                            All
-                          </button>
-                          {CALENDAR_STATUS_OPTIONS.map((opt) => (
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex flex-wrap gap-1 text-[10px] text-inkMuted">
+                            <span>Filter:</span>
                             <button
-                              key={opt.value}
                               type="button"
-                              onClick={() => handleCalendarFilterChange(opt.value)}
-                              className={`px-2 py-0.5 rounded-full border text-[10px] ${
-                                filterStatus === opt.value
-                                  ? "bg-midTeal text-white border-midTeal"
-                                  : "border-gray-300 text-gray-700 hover:bg-gray-100"
+                              onClick={() => handleCalendarFilterChange("all")}
+                              className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                                filterStatus === "all"
+                                  ? "border-midTeal bg-midTeal text-white"
+                                  : "border-hairline text-inkSecondary hover:bg-surfaceSubtle"
                               }`}
                             >
-                              {opt.label}
+                              All
                             </button>
-                          ))}
-                        </div>
+                            {CALENDAR_STATUS_OPTIONS.map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => handleCalendarFilterChange(opt.value)}
+                                className={`rounded-full border px-2 py-0.5 text-[10px] ${
+                                  filterStatus === opt.value
+                                    ? "border-midTeal bg-midTeal text-white"
+                                    : "border-hairline text-inkSecondary hover:bg-surfaceSubtle"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
 
-                        <div className="flex gap-2">
-                          {editingEventId && (
-                            <button
-                              type="button"
-                              onClick={cancelEditEvent}
-                              className="px-3 py-1.5 rounded-full border border-gray-300 text-[11px]"
+                          <div className="flex gap-2">
+                            {editingEventId && (
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                pill
+                                onClick={cancelEditEvent}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                            <Button
+                              type="submit"
+                              size="xs"
+                              pill
+                              disabled={calendarSaving}
                             >
-                              Cancel
-                            </button>
-                          )}
-                          <button
-                            type="submit"
-                            disabled={calendarSaving}
-                            className="px-4 py-1.5 rounded-full bg-gradient-to-r from-midTeal to-accentTeal text-white text-[11px] font-medium hover:shadow-md disabled:opacity-60"
-                          >
-                            {calendarSaving
-                              ? "Saving..."
-                              : editingEventId
-                              ? "Save Changes"
-                              : "Add to Calendar"}
-                          </button>
+                              {calendarSaving
+                                ? "Saving..."
+                                : editingEventId
+                                  ? "Save Changes"
+                                  : "Add to Calendar"}
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                    </form>
+                      </form>
+                    </Card>
 
-                    <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <h2 className="text-sm font-semibold text-deepTeal">
+                    <Card className="p-4">
+                      <div className="mb-2 flex items-center justify-between">
+                        <h2 className="text-sm font-semibold text-ink">
                           Calendar Entries
                         </h2>
                         {calendarLoading && (
-                          <span className="text-[11px] text-gray-500">Loading…</span>
+                          <span className="text-[11px] text-inkMuted">Loading…</span>
                         )}
                       </div>
 
                       {!calendarLoading && events.length === 0 && (
-                        <div className="text-xs text-gray-500">
+                        <div className="text-xs text-inkMuted">
                           No events for current filter.
                         </div>
                       )}
 
                       {!calendarLoading && events.length > 0 && (
-                        <div className="space-y-2 max-h-60 overflow-y-auto text-xs">
+                        <div className="max-h-60 space-y-2 overflow-y-auto text-xs">
                           {events.map((ev) => (
                             <div
                               key={ev._id}
-                              className="border border-gray-100 rounded-xl px-3 py-2 bg-slate-50 flex justify-between items-start gap-2"
+                              className="flex items-start justify-between gap-2 rounded-xl border border-hairline bg-surfaceSubtle px-3 py-2"
                             >
                               <div>
-                                <div className="font-semibold text-deepTeal">
+                                <div className="font-semibold text-ink">
                                   {ev.title}
                                 </div>
-                                <div className="text-[11px] text-gray-600">
+                                <div className="text-[11px] text-inkSecondary">
                                   {formatDateLabel(ev.date)}
                                 </div>
-                                <div className="text-[10px] text-gray-500">
+                                <div className="text-[10px] text-inkMuted">
                                   Status:{" "}
                                   {
                                     CALENDAR_STATUS_OPTIONS.find(
@@ -700,44 +687,46 @@ export default function DirectorDashboardPage() {
                                   }
                                 </div>
                                 {ev.note && (
-                                  <div className="text-[10px] text-gray-500 mt-0.5 line-clamp-2">
+                                  <div className="mt-0.5 line-clamp-2 text-[10px] text-inkMuted">
                                     {ev.note}
                                   </div>
                                 )}
                               </div>
                               <div className="flex flex-col gap-1">
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="outline"
+                                  size="xs"
+                                  pill
                                   onClick={() => startEditEvent(ev)}
-                                  className="px-2 py-1 rounded-full border border-midTeal text-midTeal text-[10px] hover:bg-midTeal/10"
                                 >
                                   Edit
-                                </button>
-                                <button
-                                  type="button"
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  size="xs"
+                                  pill
                                   onClick={() => handleDeleteEvent(ev._id)}
-                                  className="px-2 py-1 rounded-full border border-red-300 text-red-600 text-[10px] hover:bg-red-50"
                                 >
                                   Delete
-                                </button>
+                                </Button>
                               </div>
                             </div>
                           ))}
                         </div>
                       )}
-                    </div>
+                    </Card>
                   </div>
 
-                  <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-4">
-                    <div className="flex justify-between items-center mb-3">
+                  <Card className="p-4">
+                    <div className="mb-3 flex items-center justify-between">
                       <div>
-                        <div className="text-sm font-semibold text-deepTeal">
+                        <div className="text-sm font-semibold text-ink">
                           {currentMonth.toLocaleDateString(undefined, {
                             year: "numeric",
                             month: "long",
                           })}
                         </div>
-                        <div className="text-[11px] text-gray-500">
+                        <div className="text-[11px] text-inkMuted">
                           Showing days with{" "}
                           {filterStatus === "all"
                             ? "any status"
@@ -747,26 +736,18 @@ export default function DirectorDashboardPage() {
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={goPrevMonth}
-                          className="px-2 py-1 rounded-full border border-gray-300 text-[11px]"
-                        >
+                        <Button variant="secondary" size="xs" pill onClick={goPrevMonth}>
                           ← Prev
-                        </button>
-                        <button
-                          type="button"
-                          onClick={goNextMonth}
-                          className="px-2 py-1 rounded-full border border-gray-300 text-[11px]"
-                        >
+                        </Button>
+                        <Button variant="secondary" size="xs" pill onClick={goNextMonth}>
                           Next →
-                        </button>
+                        </Button>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-7 text-[11px] text-gray-600 mb-1">
+                    <div className="mb-1 grid grid-cols-7 text-[11px] text-inkSecondary">
                       {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-                        <div key={d} className="text-center font-semibold py-1">
+                        <div key={d} className="py-1 text-center font-semibold">
                           {d}
                         </div>
                       ))}
@@ -785,14 +766,14 @@ export default function DirectorDashboardPage() {
                         return (
                           <div
                             key={key}
-                            className="h-20 border border-gray-100 rounded-lg px-1 py-1 flex flex-col"
+                            className="flex h-20 flex-col rounded-lg border border-hairline px-1 py-1"
                           >
-                            <div className="flex justify-between items-center mb-0.5">
-                              <span className="text-[10px] font-semibold text-gray-700">
+                            <div className="mb-0.5 flex items-center justify-between">
+                              <span className="text-[10px] font-semibold text-ink tabular-nums">
                                 {day.getDate()}
                               </span>
                               {dayEvents.length > 0 && (
-                                <span className="text-[10px] px-1 rounded-full bg-midTeal/10 text-midTeal">
+                                <span className="rounded-full bg-midTeal/15 px-1 text-[10px] text-midTeal dark:text-accentTeal tabular-nums">
                                   {dayEvents.length}
                                 </span>
                               )}
@@ -801,7 +782,7 @@ export default function DirectorDashboardPage() {
                               {dayEvents.slice(0, 2).map((ev) => (
                                 <div
                                   key={ev._id}
-                                  className="text-[10px] truncate mb-0.5 px-1 py-0.5 rounded bg-slate-100 cursor-pointer hover:bg-slate-200"
+                                  className="mb-0.5 cursor-pointer truncate rounded bg-surfaceSubtle px-1 py-0.5 text-[10px] text-inkSecondary hover:bg-midTeal/10"
                                   title={`${ev.title} – ${
                                     CALENDAR_STATUS_OPTIONS.find(
                                       (o) => o.value === ev.status
@@ -813,7 +794,7 @@ export default function DirectorDashboardPage() {
                                 </div>
                               ))}
                               {dayEvents.length > 2 && (
-                                <div className="text-[9px] text-gray-500">
+                                <div className="text-[9px] text-inkMuted">
                                   +{dayEvents.length - 2} more…
                                 </div>
                               )}
@@ -822,12 +803,12 @@ export default function DirectorDashboardPage() {
                         );
                       })}
                     </div>
-                  </div>
+                  </Card>
                 </div>
               </section>
             )}
           </div>
-        </div>
+        </DashboardShell>
       </Layout>
     </ProtectedRoute>
   );

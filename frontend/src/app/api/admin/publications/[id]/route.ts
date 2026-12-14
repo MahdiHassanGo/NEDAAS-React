@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { jsonError, requireAuth } from "@/lib/auth";
+import { syncAuthorsFromPublicationPayload } from "@/lib/teamDirectory";
 import {
   authorsPayloadSchema,
   httpUrlSchema,
@@ -41,10 +42,14 @@ export async function PUT(
   if (!parsed.ok) return jsonError(parsed.message, parsed.status);
 
   const d = parsed.data;
+  const syncedAuthors =
+    d.authors !== undefined
+      ? await syncAuthorsFromPublicationPayload(d.authors, auth.user._id)
+      : undefined;
   const updates = {
     ...(d.meta !== undefined && { meta: d.meta }),
     ...(d.title !== undefined && { title: d.title }),
-    ...(d.authors !== undefined && { authors: d.authors }),
+    ...(syncedAuthors !== undefined && { authors: syncedAuthors }),
     ...(d.description !== undefined && { description: d.description }),
     ...(d.tag !== undefined && { tag: d.tag }),
     ...(d.link !== undefined && { link: d.link }),

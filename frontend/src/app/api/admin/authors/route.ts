@@ -4,6 +4,10 @@ import { jsonError, requireAuth } from "@/lib/auth";
 import {
   objectIdSchema,
   optionalEmailSchema,
+  optionalHttpUrlSchema,
+  optionalOrcidSchema,
+  optionalPhotoUrlSchema,
+  optionalScholarSchema,
   parseJsonBody,
 } from "@/lib/validators";
 import { Author } from "@/models/Author";
@@ -14,6 +18,13 @@ const createAdminAuthorSchema = z
     name: z.string().trim().min(1, "Author name is required").max(100),
     email: optionalEmailSchema,
     affiliation: z.string().trim().max(200).optional(),
+    photoUrl: optionalPhotoUrlSchema,
+    scholarLink: optionalScholarSchema,
+    linkedinUrl: optionalHttpUrlSchema,
+    researchGateUrl: optionalHttpUrlSchema,
+    orcidUrl: optionalOrcidSchema,
+    websiteUrl: optionalHttpUrlSchema,
+    bio: z.string().trim().max(2000).optional(),
     leadId: z.union([z.literal(""), objectIdSchema]).nullable().optional(),
   })
   .strict();
@@ -37,7 +48,7 @@ export async function POST(req: Request) {
   const auth = await requireAuth(req, ["admin"]);
   if ("error" in auth) return auth.error;
 
-  const parsed = await parseJsonBody(req, createAdminAuthorSchema);
+  const parsed = await parseJsonBody(req, createAdminAuthorSchema, 260_000);
   if (!parsed.ok) return jsonError(parsed.message, parsed.status);
 
   const d = parsed.data;
@@ -55,6 +66,13 @@ export async function POST(req: Request) {
       name: d.name,
       email: d.email || "",
       affiliation: d.affiliation || "",
+      photoUrl: d.photoUrl || "",
+      scholarLink: d.scholarLink || "",
+      linkedinUrl: d.linkedinUrl || "",
+      researchGateUrl: d.researchGateUrl || "",
+      orcidUrl: d.orcidUrl || "",
+      websiteUrl: d.websiteUrl || "",
+      bio: d.bio || "",
       lead: resolvedLead,
     });
     const populated = await Author.findById(author._id).populate(

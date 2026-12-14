@@ -4,6 +4,9 @@ import { jsonError, requireAuth } from "@/lib/auth";
 import {
   objectIdSchema,
   optionalEmailSchema,
+  optionalHttpUrlSchema,
+  optionalOrcidSchema,
+  optionalScholarSchema,
   parseJsonBody,
 } from "@/lib/validators";
 import { Author } from "@/models/Author";
@@ -13,6 +16,10 @@ const updateAuthorSchema = z
     name: z.string().trim().min(1, "Author name cannot be empty").max(100).optional(),
     email: optionalEmailSchema,
     affiliation: z.string().trim().max(200).optional(),
+    scholarLink: optionalScholarSchema,
+    orcidUrl: optionalOrcidSchema,
+    websiteUrl: optionalHttpUrlSchema,
+    bio: z.string().trim().max(2000).optional(),
   })
   .strict();
 
@@ -22,6 +29,9 @@ export async function PUT(
 ) {
   const auth = await requireAuth(req, ["lead", "admin"]);
   if ("error" in auth) return auth.error;
+  if (auth.user.role !== "admin") {
+    return jsonError("Only admins can edit existing author profiles.", 403);
+  }
 
   const { id } = await params;
   const idCheck = objectIdSchema.safeParse(id);
@@ -39,6 +49,16 @@ export async function PUT(
         ...(parsed.data.affiliation !== undefined && {
           affiliation: parsed.data.affiliation,
         }),
+        ...(parsed.data.scholarLink !== undefined && {
+          scholarLink: parsed.data.scholarLink,
+        }),
+        ...(parsed.data.orcidUrl !== undefined && {
+          orcidUrl: parsed.data.orcidUrl,
+        }),
+        ...(parsed.data.websiteUrl !== undefined && {
+          websiteUrl: parsed.data.websiteUrl,
+        }),
+        ...(parsed.data.bio !== undefined && { bio: parsed.data.bio }),
       },
       { new: true }
     );

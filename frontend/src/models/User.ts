@@ -1,6 +1,7 @@
 import mongoose, { Schema, type Document, type Model } from "mongoose";
+import { TEAM_GROUPS, type TeamGroup, type UserRole } from "@/lib/teamDefaults";
 
-export type UserRole = "member" | "lead" | "advisor" | "director" | "admin";
+export { TEAM_GROUPS, type TeamGroup, type UserRole };
 
 export interface IUser extends Document {
   uid?: string;
@@ -9,6 +10,21 @@ export interface IUser extends Document {
   mobile?: string;
   studentId?: string;
   studentEmail?: string;
+  designation?: string;
+  teamGroup?: TeamGroup;
+  displayOrder?: number;
+  showOnHomepage?: boolean;
+  isFoundingMember?: boolean;
+  affiliation?: string;
+  bio?: string;
+  researchInterests?: string[];
+  photoUrl?: string;
+  scholarLink?: string;
+  linkedinUrl?: string;
+  researchGateUrl?: string;
+  orcidUrl?: string;
+  websiteUrl?: string;
+  publicEmail?: string;
   lead?: mongoose.Types.ObjectId | null;
   role: UserRole;
   createdAt: Date;
@@ -23,6 +39,21 @@ const userSchema = new Schema<IUser>(
     mobile: String,
     studentId: String,
     studentEmail: String,
+    designation: { type: String, trim: true, default: "" },
+    teamGroup: { type: String, enum: TEAM_GROUPS, default: "none" },
+    displayOrder: { type: Number, default: 100 },
+    showOnHomepage: { type: Boolean, default: true },
+    isFoundingMember: { type: Boolean, default: false },
+    affiliation: { type: String, trim: true, default: "" },
+    bio: { type: String, trim: true, default: "" },
+    researchInterests: { type: [String], default: [] },
+    photoUrl: { type: String, trim: true, default: "" },
+    scholarLink: { type: String, trim: true, default: "" },
+    linkedinUrl: { type: String, trim: true, default: "" },
+    researchGateUrl: { type: String, trim: true, default: "" },
+    orcidUrl: { type: String, trim: true, default: "" },
+    websiteUrl: { type: String, trim: true, default: "" },
+    publicEmail: { type: String, trim: true, default: "" },
     lead: { type: Schema.Types.ObjectId, ref: "User", default: null },
     role: {
       type: String,
