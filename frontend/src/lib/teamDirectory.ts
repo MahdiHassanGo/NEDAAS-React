@@ -1,12 +1,16 @@
+import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { PUBLIC_PROFILE_FIELDS } from "@/lib/auth";
 import {
   DEFAULT_TEAM_PROFILES,
+  buildMergedProfileUpdates,
   type PublicProfileDto,
   type TeamDirectoryResponse,
   type TeamGroupsDto,
 } from "@/lib/teamDefaults";
 import { Author } from "@/models/Author";
+import { Conference } from "@/models/Conference";
+import { DirectorCalendarEvent } from "@/models/DirectorCalendarEvent";
 import { Publication } from "@/models/Publication";
 import { User, type TeamGroup, type UserRole } from "@/models/User";
 
@@ -641,6 +645,112 @@ export async function syncAllExistingPublicationsToProfiles() {
   }
 
   return { publicationsScanned, publicationsUpdated, authorsCreated };
+}
+
+export async function mergeExistingUserIntoProfile({
+  sourceUser,
+  targetUser,
+  updates,
+  requestUserId,
+  rootAdminEmail,
+}: {
+  sourceUser: Record<string, unknown>;
+  targetUser: Record<string, unknown>;
+  updates: Record<string, unknown>;
+  requestUserId?: unknown;
+  rootAdminEmail: string;
+}): Promise<
+  | { error: { status: number; message: string } }
+  | {
+      updates: Record<string, unknown>;
+      mergedFrom: { _id: string; email?: string; displayName?: string };
+    }
+> {
+  const sourceEmail =
+    typeof sourceUser.email === "string"
+      ? sourceUser.email.trim().toLowerCase()
+      : "";
+  if (sourceEmail === rootAdminEmail) {
+    return {
+      error: {
+        status: 403,
+        message:
+          "Cannot merge or delete the protected root admin account. Edit that profile directly.",
+      },
+    };
+  }
+  if (requestUserId && String(sourceUser._id) === String(requestUserId)) {
+    return {
+      error: {
+        status: 403,
+        message: "Cannot merge or delete your own signed-in account.",
+      },
+    };
+  }
+
+  const sourceIdStr = String(sourceUser._id);
+  const targetIdStr = String(targetUser._id);
+  const sourceId = new Types.ObjectId(sourceIdStr);
+  const targetId = new Types.ObjectId(targetIdStr);
+
+  const mergedUpdates = buildMergedProfileUpdates(sourceUser, targetUser, updates);
+
+  await Promise.all([
+    User.updateMany({ lead: sourceId }, { $set: { lead: targetId } }),
+    Author.updateMany({ lead: sourceId }, { $set: { lead: targetId } }),
+    Publication.updateMany(
+      { createdBy: sourceId },
+      { $set: { createdBy: targetId } }
+    ),
+    DirectorCalendarEvent.updateMany(
+      { createdBy: sourceId },
+      { $set: { createdBy: targetId } }
+    ),
+    Conference.updateMany({ lead: sourceId }, { $set: { lead: targetId } }),
+    Conference.updateMany(
+      { authors: sourceId },
+      { $addToSet: { authors: targetId } }
+    ),
+  ]);
+
+  await Conference.updateMany(
+    { authors: sourceId },
+    { $pull: { authors: sourceId } }
+  );
+
+  const pubsWithAuthor = await Publication.find({
+    authors: { $regex: sourceIdStr },
+  });
+  for (const pub of pubsWithAuthor) {
+    const parsed = parseStoredAuthors(pub.authors);
+    if (parsed.length === 0) continue;
+    let changed = false;
+    const remapped = parsed.map((entry) => {
+      if (entry.userId === sourceIdStr) {
+        changed = true;
+        return { ...entry, userId: targetIdStr };
+      }
+      return entry;
+    });
+    if (changed) {
+      pub.authors = JSON.stringify(remapped);
+      await pub.save();
+    }
+  }
+
+  await User.findByIdAndDelete(sourceId);
+
+  return {
+    updates: mergedUpdates,
+    mergedFrom: {
+      _id: sourceIdStr,
+      email: typeof sourceUser.email === "string" ? sourceUser.email : undefined,
+      displayName:
+        typeof sourceUser.displayName === "string"
+          ? sourceUser.displayName
+          : undefined,
+    },
+  };
 }
 
 export async function syncDefaultTeamProfiles() {

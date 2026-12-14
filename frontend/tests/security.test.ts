@@ -12,7 +12,10 @@ import {
 } from "../src/lib/validators";
 import { checkRateLimit } from "../src/lib/rateLimit";
 import { resolveApiUrl } from "../src/lib/api";
-import { formatMemberRoleLabel } from "../src/lib/teamDefaults";
+import {
+  buildMergedProfileUpdates,
+  formatMemberRoleLabel,
+} from "../src/lib/teamDefaults";
 
 test("safeUrl allows only http and https protocols", () => {
   assert.equal(safeUrl("https://nedaas.org/paper"), "https://nedaas.org/paper");
@@ -133,4 +136,54 @@ test("formatMemberRoleLabel uses custom designation or readable role fallback", 
   assert.equal(formatMemberRoleLabel("   ", "lead"), "Research Lead");
   assert.equal(formatMemberRoleLabel(null, "member"), "Lab Member");
   assert.equal(formatMemberRoleLabel(undefined, "unknown"), "Researcher");
+});
+
+test("buildMergedProfileUpdates transfers Firebase uid, keeps explicit edits, and fills missing fields", () => {
+  const merged = buildMergedProfileUpdates(
+    {
+      _id: "source-1",
+      uid: "firebase-real-uid",
+      displayName: "OLD ALLCAPS NAME",
+      photoUrl: "/Images/old.png",
+      bio: "Registered bio",
+      mobile: "01700000000",
+      scholarLink: "https://scholar.google.com/citations?user=abc",
+      researchInterests: ["AI", "XAI"],
+      lead: "lead-9",
+    },
+    {
+      _id: "target-1",
+      uid: "manual-seed-lead-4",
+      displayName: "Md. Moynul Islam",
+      photoUrl: "/Images/MOYNUL.png",
+      bio: "",
+      researchInterests: [],
+      lead: null,
+    },
+    {
+      email: "moynul@example.com",
+      displayName: "Md. Moynul Islam",
+    }
+  );
+
+  assert.equal(merged.uid, "firebase-real-uid");
+  assert.equal(merged.email, "moynul@example.com");
+  assert.equal(merged.displayName, "Md. Moynul Islam");
+  assert.equal(merged.photoUrl, undefined);
+  assert.equal(merged.bio, "Registered bio");
+  assert.equal(merged.mobile, "01700000000");
+  assert.equal(
+    merged.scholarLink,
+    "https://scholar.google.com/citations?user=abc"
+  );
+  assert.deepEqual(merged.researchInterests, ["AI", "XAI"]);
+  assert.equal(merged.lead, "lead-9");
+
+  const manualMerged = buildMergedProfileUpdates(
+    { _id: "s2", uid: "manual-placeholder", lead: "t2" },
+    { _id: "t2", uid: "manual-1" },
+    { email: "x@example.com" }
+  );
+  assert.equal(manualMerged.uid, undefined);
+  assert.equal(manualMerged.lead, undefined);
 });

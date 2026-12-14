@@ -58,6 +58,11 @@ export interface UserDto {
     email: string;
     mobile?: string;
   } | null;
+  _mergedFrom?: {
+    _id: string;
+    email?: string;
+    displayName?: string;
+  };
 }
 
 export interface AuthorDto {

@@ -620,13 +620,17 @@ export default function AdminDashboardPage() {
       };
 
       if (editingUserId) {
-        await updateUser(idToken, editingUserId, {
+        const saved = await updateUser(idToken, editingUserId, {
           ...payload,
           mobile: editingUserForm.mobile,
           studentId: editingUserForm.studentId,
           studentEmail: editingUserForm.studentEmail,
         });
-        setUserActionMessage("Profile updated successfully.");
+        setUserActionMessage(
+          saved._mergedFrom
+            ? `Profile updated, mapped "${saved.email}" onto this profile, and deleted duplicate account "${saved._mergedFrom.displayName || saved._mergedFrom.email}".`
+            : "Profile updated successfully."
+        );
       } else {
         if (!payload.displayName && !payload.email) {
           throw new Error("Please enter at least a Name or Email.");
@@ -637,7 +641,12 @@ export default function AdminDashboardPage() {
 
       setEditingUserId(null);
       setIsUserModalOpen(false);
-      await Promise.all([refreshUsers(), refreshAuthorDirectory()]);
+      await Promise.all([
+        refreshUsers(),
+        refreshAuthorDirectory(),
+        refreshPublications(),
+        refreshTeams(),
+      ]);
     } catch (err) {
       console.error("Failed to save user/team member:", err);
       setUserModalError(
@@ -3948,16 +3957,64 @@ export default function AdminDashboardPage() {
                     </FieldLabel>
                     <Input
                       type="email"
+                      list="admin-registered-user-emails"
                       value={editingUserForm.email}
                       onChange={(e) =>
                         handleEditUserChange("email", e.target.value)
                       }
+                      placeholder="user@gmail.com"
                       disabled={
                         Boolean(editingUserId) &&
                         users.find((u) => u._id === editingUserId)?.email ===
                           ROOT_ADMIN_EMAIL
                       }
                     />
+                    <datalist id="admin-registered-user-emails">
+                      {users
+                        .filter(
+                          (u) =>
+                            u._id !== editingUserId &&
+                            u.email &&
+                            u.email !== ROOT_ADMIN_EMAIL &&
+                            !u.email.endsWith("@team.nedaas.org")
+                        )
+                        .map((u) => (
+                          <option
+                            key={u._id}
+                            value={u.email}
+                            label={u.displayName || u.email}
+                          />
+                        ))}
+                    </datalist>
+                    {(() => {
+                      const typed = editingUserForm.email.trim().toLowerCase();
+                      const match = typed
+                        ? users.find(
+                            (u) =>
+                              u._id !== editingUserId &&
+                              (u.email || "").toLowerCase() === typed
+                          )
+                        : undefined;
+                      if (match && match.email === ROOT_ADMIN_EMAIL) {
+                        return (
+                          <p className="mt-1 text-[11px] font-medium text-red-600 dark:text-red-400">
+                            Belongs to the protected root admin account and cannot be reassigned.
+                          </p>
+                        );
+                      }
+                      if (match) {
+                        return (
+                          <p className="mt-1 text-[11px] font-medium text-midTeal dark:text-accentTeal">
+                            Matches existing user &ldquo;{match.displayName || match.email}&rdquo;. Saving will map their login &amp; data onto this profile and delete the old duplicate user.
+                          </p>
+                        );
+                      }
+                      return (
+                        <p className="mt-1 text-[11px] text-inkMuted">
+                          Only Admin can assign login emails. Matching an existing user merges &amp; removes the duplicate account.
+                        </p>
+                      );
+                    })()}
                   </div>
                   {editingUserId && (
                     <div>

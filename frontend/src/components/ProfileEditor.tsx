@@ -278,6 +278,22 @@ export function ProfileEditor() {
                   placeholder="Optional public contact email"
                 />
               </div>
+              <div>
+                <FieldLabel htmlFor="prof-accountEmail">
+                  Assigned Account Email
+                </FieldLabel>
+                <Input
+                  id="prof-accountEmail"
+                  type="email"
+                  value={backendUser.email || ""}
+                  disabled
+                  readOnly
+                  className="cursor-not-allowed opacity-75"
+                />
+                <p className="mt-1 text-[11px] text-inkMuted">
+                  Managed by Admin only — you can update everything else, including your photo.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-2">

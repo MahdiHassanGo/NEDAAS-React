@@ -319,6 +319,90 @@ export const DEFAULT_TEAM_PROFILES: DefaultSeedProfile[] = [
   },
 ];
 
+const MERGE_STRING_FIELDS = [
+  "displayName",
+  "mobile",
+  "studentId",
+  "studentEmail",
+  "designation",
+  "affiliation",
+  "bio",
+  "photoUrl",
+  "scholarLink",
+  "linkedinUrl",
+  "researchGateUrl",
+  "orcidUrl",
+  "websiteUrl",
+  "publicEmail",
+] as const;
+
+/**
+ * Fill empty target fields from a duplicate/registered source account during email merge,
+ * transferring real Firebase login UID so the mapped account signs directly into this profile.
+ */
+export function buildMergedProfileUpdates(
+  sourceUser: Record<string, unknown>,
+  targetUser: Record<string, unknown>,
+  currentUpdates: Record<string, unknown>
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...currentUpdates };
+
+  const sourceUid =
+    typeof sourceUser.uid === "string" ? sourceUser.uid.trim() : "";
+  if (sourceUid && !sourceUid.startsWith("manual-")) {
+    merged.uid = sourceUid;
+  }
+
+  for (const field of MERGE_STRING_FIELDS) {
+    const incoming = merged[field];
+    const existing = targetUser[field];
+    const incomingEmpty =
+      incoming === undefined ||
+      incoming === null ||
+      (typeof incoming === "string" && !incoming.trim());
+    const existingEmpty =
+      existing === undefined ||
+      existing === null ||
+      (typeof existing === "string" && !existing.trim());
+    const sourceVal = sourceUser[field];
+
+    if (
+      incomingEmpty &&
+      existingEmpty &&
+      typeof sourceVal === "string" &&
+      sourceVal.trim()
+    ) {
+      merged[field] = sourceVal.trim();
+    }
+  }
+
+  const hasIncomingInterests = merged.researchInterests !== undefined;
+  const targetInterests = Array.isArray(targetUser.researchInterests)
+    ? targetUser.researchInterests
+    : [];
+  const sourceInterests = Array.isArray(sourceUser.researchInterests)
+    ? sourceUser.researchInterests
+    : [];
+  if (
+    !hasIncomingInterests &&
+    targetInterests.length === 0 &&
+    sourceInterests.length > 0
+  ) {
+    merged.researchInterests = sourceInterests;
+  }
+
+  if (
+    merged.lead === undefined &&
+    !targetUser.lead &&
+    sourceUser.lead &&
+    String(sourceUser.lead) !== String(targetUser._id)
+  ) {
+    merged.lead = sourceUser.lead;
+  }
+
+  return merged;
+}
+
 export function buildFallbackTeamDirectory(): TeamDirectoryResponse {
   const groups: TeamGroupsDto = {
     director: [],

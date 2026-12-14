@@ -20,6 +20,7 @@ import {
 } from "@/lib/validators";
 import { Author } from "@/models/Author";
 import { User } from "@/models/User";
+import { mergeExistingUserIntoProfile } from "@/lib/teamDirectory";
 
 const updateUserSchema = z
   .object({
@@ -79,13 +80,10 @@ export async function PUT(
       }
     }
 
-    const updates: Record<string, unknown> = {};
-
-    if (d.email && d.email !== user.email) {
-      const conflict = await User.findOne({ email: d.email }).lean();
-      if (conflict) return jsonError("Email already in use", 400);
-      updates.email = d.email;
-    }
+    let updates: Record<string, unknown> = {};
+    let mergedFrom:
+      | { _id: string; email?: string; displayName?: string }
+      | undefined;
 
     if (d.displayName !== undefined) updates.displayName = d.displayName;
     if (d.role !== undefined) updates.role = user.email === rootEmail ? "admin" : d.role;
@@ -116,16 +114,39 @@ export async function PUT(
     if (d.websiteUrl !== undefined) updates.websiteUrl = d.websiteUrl;
     if (d.publicEmail !== undefined) updates.publicEmail = d.publicEmail;
 
+    if (d.email && d.email !== user.email) {
+      updates.email = d.email;
+      const conflict = await User.findOne({ email: d.email }).lean();
+      if (conflict && String(conflict._id) !== String(user._id)) {
+        const mergeRes = await mergeExistingUserIntoProfile({
+          sourceUser: conflict as unknown as Record<string, unknown>,
+          targetUser: user as unknown as Record<string, unknown>,
+          updates,
+          requestUserId: auth.user._id,
+          rootAdminEmail: rootEmail,
+        });
+        if ("error" in mergeRes) {
+          return jsonError(mergeRes.error.message, mergeRes.error.status);
+        }
+        updates = mergeRes.updates;
+        mergedFrom = mergeRes.mergedFrom;
+      }
+    }
+
     const safeUser =
       Object.keys(updates).length > 0
         ? await User.findByIdAndUpdate(
             user._id,
             { $set: updates },
             { new: true, runValidators: true }
-          ).select(USER_PUBLIC_FIELDS)
-        : await User.findById(user._id).select(USER_PUBLIC_FIELDS);
+          )
+            .select(USER_PUBLIC_FIELDS)
+            .lean()
+        : await User.findById(user._id).select(USER_PUBLIC_FIELDS).lean();
 
-    return NextResponse.json(safeUser);
+    return NextResponse.json(
+      mergedFrom ? { ...safeUser, _mergedFrom: mergedFrom } : safeUser
+    );
   } catch (err) {
     console.error("Put user error:", err instanceof Error ? err.message : "unknown");
     return jsonError("Failed to update user", 500);
