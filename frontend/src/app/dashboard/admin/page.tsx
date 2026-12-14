@@ -535,7 +535,7 @@ export default function AdminDashboardPage() {
       mobile: u.mobile || "",
       studentId: u.studentId || "",
       studentEmail: u.studentEmail || "",
-      role: u.role || "member",
+      role: ROLES.includes(u.role) ? u.role : "member",
       designation: u.designation || "",
       teamGroup: u.teamGroup || "none",
       displayOrder: typeof u.displayOrder === "number" ? u.displayOrder : 100,
@@ -651,10 +651,12 @@ export default function AdminDashboardPage() {
   const handleToggleMeetTeamVisibility = async (u: UserDto) => {
     if (!firebaseUser || togglingTeamUserId) return;
     const nextShow = u.showOnHomepage === false;
-    const needsGroupForAdmin =
-      nextShow && u.role === "admin" && (!u.teamGroup || u.teamGroup === "none");
+    const needsGroupAssign =
+      nextShow &&
+      (!u.teamGroup || u.teamGroup === "none") &&
+      (u.role === "admin" || !ROLES.includes(u.role));
     const payload: Partial<{ showOnHomepage: boolean; teamGroup: TeamGroup }> =
-      needsGroupForAdmin
+      needsGroupAssign
         ? { showOnHomepage: true, teamGroup: "member" }
         : { showOnHomepage: nextShow };
 

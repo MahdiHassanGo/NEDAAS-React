@@ -67,7 +67,7 @@ export async function PUT(
   const rootEmail = getRootAdminEmail();
 
   try {
-    const user = await User.findById(idCheck.data);
+    const user = await User.findById(idCheck.data).lean();
     if (!user) return jsonError("User not found", 404);
 
     if (user.email === rootEmail) {
@@ -79,26 +79,28 @@ export async function PUT(
       }
     }
 
+    const updates: Record<string, unknown> = {};
+
     if (d.email && d.email !== user.email) {
-      const conflict = await User.findOne({ email: d.email });
+      const conflict = await User.findOne({ email: d.email }).lean();
       if (conflict) return jsonError("Email already in use", 400);
-      user.email = d.email;
+      updates.email = d.email;
     }
 
-    if (d.displayName !== undefined) user.displayName = d.displayName;
-    if (d.role !== undefined) user.role = user.email === rootEmail ? "admin" : d.role;
-    if (d.mobile !== undefined) user.mobile = d.mobile;
-    if (d.studentId !== undefined) user.studentId = d.studentId;
-    if (d.studentEmail !== undefined) user.studentEmail = d.studentEmail;
-    if (d.designation !== undefined) user.designation = d.designation;
-    if (d.teamGroup !== undefined) user.teamGroup = d.teamGroup;
-    if (d.displayOrder !== undefined) user.displayOrder = d.displayOrder;
-    if (d.showOnHomepage !== undefined) user.showOnHomepage = d.showOnHomepage;
-    if (d.isFoundingMember !== undefined) user.isFoundingMember = d.isFoundingMember;
-    if (d.affiliation !== undefined) user.affiliation = d.affiliation;
-    if (d.bio !== undefined) user.bio = d.bio;
+    if (d.displayName !== undefined) updates.displayName = d.displayName;
+    if (d.role !== undefined) updates.role = user.email === rootEmail ? "admin" : d.role;
+    if (d.mobile !== undefined) updates.mobile = d.mobile;
+    if (d.studentId !== undefined) updates.studentId = d.studentId;
+    if (d.studentEmail !== undefined) updates.studentEmail = d.studentEmail;
+    if (d.designation !== undefined) updates.designation = d.designation;
+    if (d.teamGroup !== undefined) updates.teamGroup = d.teamGroup;
+    if (d.displayOrder !== undefined) updates.displayOrder = d.displayOrder;
+    if (d.showOnHomepage !== undefined) updates.showOnHomepage = d.showOnHomepage;
+    if (d.isFoundingMember !== undefined) updates.isFoundingMember = d.isFoundingMember;
+    if (d.affiliation !== undefined) updates.affiliation = d.affiliation;
+    if (d.bio !== undefined) updates.bio = d.bio;
     if (d.researchInterests !== undefined) {
-      user.researchInterests = Array.isArray(d.researchInterests)
+      updates.researchInterests = Array.isArray(d.researchInterests)
         ? d.researchInterests.filter(Boolean).slice(0, 20)
         : d.researchInterests
             .split(",")
@@ -106,16 +108,23 @@ export async function PUT(
             .filter(Boolean)
             .slice(0, 20);
     }
-    if (d.photoUrl !== undefined) user.photoUrl = d.photoUrl;
-    if (d.scholarLink !== undefined) user.scholarLink = d.scholarLink;
-    if (d.linkedinUrl !== undefined) user.linkedinUrl = d.linkedinUrl;
-    if (d.researchGateUrl !== undefined) user.researchGateUrl = d.researchGateUrl;
-    if (d.orcidUrl !== undefined) user.orcidUrl = d.orcidUrl;
-    if (d.websiteUrl !== undefined) user.websiteUrl = d.websiteUrl;
-    if (d.publicEmail !== undefined) user.publicEmail = d.publicEmail;
+    if (d.photoUrl !== undefined) updates.photoUrl = d.photoUrl;
+    if (d.scholarLink !== undefined) updates.scholarLink = d.scholarLink;
+    if (d.linkedinUrl !== undefined) updates.linkedinUrl = d.linkedinUrl;
+    if (d.researchGateUrl !== undefined) updates.researchGateUrl = d.researchGateUrl;
+    if (d.orcidUrl !== undefined) updates.orcidUrl = d.orcidUrl;
+    if (d.websiteUrl !== undefined) updates.websiteUrl = d.websiteUrl;
+    if (d.publicEmail !== undefined) updates.publicEmail = d.publicEmail;
 
-    await user.save();
-    const safeUser = await User.findById(user._id).select(USER_PUBLIC_FIELDS);
+    const safeUser =
+      Object.keys(updates).length > 0
+        ? await User.findByIdAndUpdate(
+            user._id,
+            { $set: updates },
+            { new: true, runValidators: true }
+          ).select(USER_PUBLIC_FIELDS)
+        : await User.findById(user._id).select(USER_PUBLIC_FIELDS);
+
     return NextResponse.json(safeUser);
   } catch (err) {
     console.error("Put user error:", err instanceof Error ? err.message : "unknown");
