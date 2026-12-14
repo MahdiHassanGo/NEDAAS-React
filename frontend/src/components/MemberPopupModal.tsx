@@ -21,6 +21,7 @@ import {
   type PublicProfileDto,
 } from "@/lib/api";
 import { safeUrl } from "@/lib/safeUrl";
+import { formatMemberRoleLabel } from "@/lib/teamDefaults";
 
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
@@ -79,7 +80,7 @@ export function MemberPopupModal({
   const publications = detail?.publications || [];
   const orcidHref = safeUrl(profile.orcidUrl);
   const websiteHref = safeUrl(profile.websiteUrl);
-  const roleLabel = profile.designation || profile.role || "Researcher";
+  const roleLabel = formatMemberRoleLabel(profile.designation, profile.role);
 
   return (
     <div

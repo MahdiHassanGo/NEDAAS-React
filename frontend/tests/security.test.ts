@@ -12,6 +12,7 @@ import {
 } from "../src/lib/validators";
 import { checkRateLimit } from "../src/lib/rateLimit";
 import { resolveApiUrl } from "../src/lib/api";
+import { formatMemberRoleLabel } from "../src/lib/teamDefaults";
 
 test("safeUrl allows only http and https protocols", () => {
   assert.equal(safeUrl("https://nedaas.org/paper"), "https://nedaas.org/paper");
@@ -124,4 +125,12 @@ test("normalizeScholarUrl, normalizeOrcidUrl, and safePhotoUrl protect against X
   assert.equal(safePhotoUrl("javascript:alert(1)"), null);
   assert.equal(safePhotoUrl("data:image/jpeg;base64,/9j/4AAQ"), "data:image/jpeg;base64,/9j/4AAQ");
   assert.equal(safePhotoUrl("data:image/svg+xml;base64,PHN2Zz4="), null);
+});
+
+test("formatMemberRoleLabel uses custom designation or readable role fallback", () => {
+  assert.equal(formatMemberRoleLabel("CVPR & Bioinformatics", "lead"), "CVPR & Bioinformatics");
+  assert.equal(formatMemberRoleLabel("", "director"), "Lab Director");
+  assert.equal(formatMemberRoleLabel("   ", "lead"), "Research Lead");
+  assert.equal(formatMemberRoleLabel(null, "member"), "Lab Member");
+  assert.equal(formatMemberRoleLabel(undefined, "unknown"), "Researcher");
 });

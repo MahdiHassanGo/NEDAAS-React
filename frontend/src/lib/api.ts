@@ -239,19 +239,25 @@ export function updateMyProfile(
 
 // ---------- PUBLIC TEAM & PROFILES ----------
 export function getPublicTeam() {
-  return apiFetch<TeamDirectoryResponse>("/api/team", { method: "GET" });
+  return apiFetch<TeamDirectoryResponse>("/api/team", {
+    method: "GET",
+    cache: "no-store",
+  });
 }
 
 export function getPublicProfile(profileId: string) {
   return apiFetch<ProfileDetailResponse>(
     `/api/profiles/${encodeURIComponent(profileId)}`,
-    { method: "GET" }
+    { method: "GET", cache: "no-store" }
   );
 }
 
 // ---------- PUBLIC PUBLICATIONS ----------
 export function getPublicationsPublic() {
-  return apiFetch<PublicationDto[]>("/api/publications", { method: "GET" });
+  return apiFetch<PublicationDto[]>("/api/publications", {
+    method: "GET",
+    cache: "no-store",
+  });
 }
 
 export function getPublicationByIdPublic(pubId: string) {

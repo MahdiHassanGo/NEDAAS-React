@@ -38,7 +38,6 @@ export function FoundingMembersView({
   }, []);
 
   useEffect(() => {
-    if (initialFounding !== null) return;
     let active = true;
     const load = async () => {
       try {
@@ -48,14 +47,14 @@ export function FoundingMembersView({
           setMembers(res.foundingMembers);
         }
       } catch {
-        // Keep fallback founding members if remote API does not support /api/team yet
+        // Keep SSR/fallback founding members if remote API is unreachable
       }
     };
     load();
     return () => {
       active = false;
     };
-  }, [initialFounding]);
+  }, []);
 
   const grouped = useMemo(() => {
     return {
@@ -116,7 +115,13 @@ export function FoundingMembersView({
                 <GroupRule />
               </div>
 
-              <div className="mx-auto grid w-full max-w-xl gap-5">
+              <div
+                className={`mx-auto grid w-full gap-5 ${
+                  grouped.directors.length > 1
+                    ? "max-w-4xl md:grid-cols-2"
+                    : "max-w-xl"
+                }`}
+              >
                 {grouped.directors.map((m) => (
                   <MemberCard
                     key={m._id}
@@ -139,7 +144,13 @@ export function FoundingMembersView({
                 <GroupRule />
               </div>
 
-              <div className="mx-auto grid w-full max-w-xl gap-5">
+              <div
+                className={`mx-auto grid w-full gap-5 ${
+                  grouped.deputies.length > 1
+                    ? "max-w-4xl md:grid-cols-2"
+                    : "max-w-xl"
+                }`}
+              >
                 {grouped.deputies.map((m) => (
                   <MemberCard
                     key={m._id}
@@ -191,19 +202,23 @@ export function FoundingMembersView({
                   { label: "Human Resource & Events", members: grouped.hrm },
                   { label: "Public Relations", members: grouped.pr },
                   { label: "Information Technology", members: grouped.it },
-                ].map((group) => (
-                  <div key={group.label} className="flex flex-col gap-3">
+                ]
+                  .filter((g) => g.members.length > 0)
+                  .map((group) => (
+                  <div key={group.label} className="flex h-full min-w-0 flex-col gap-3">
                     <div className="text-xs font-medium text-inkMuted">
                       {group.label}
                     </div>
-                    {group.members.map((m) => (
-                      <MemberCard
-                        key={m._id}
-                        member={m}
-                        badge="Founding Member"
-                        onSelect={setSelectedMember}
-                      />
-                    ))}
+                    <div className="grid flex-1 gap-4">
+                      {group.members.map((m) => (
+                        <MemberCard
+                          key={m._id}
+                          member={m}
+                          badge="Founding Member"
+                          onSelect={setSelectedMember}
+                        />
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>

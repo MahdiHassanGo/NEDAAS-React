@@ -148,7 +148,7 @@ function FadeInSection({
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.1 }}
+      viewport={{ once: true, amount: "some" }}
       transition={{ duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] }}
     >
       {children}
@@ -398,7 +398,6 @@ export default function HomeClient({
   }, [initialPublications]);
 
   useEffect(() => {
-    if (initialTeam !== null) return;
     let isMounted = true;
     const loadTeam = async () => {
       try {
@@ -408,14 +407,14 @@ export default function HomeClient({
           setTeamData(res);
         }
       } catch {
-        // Keep graceful fallback directory if remote API is older
+        // Keep SSR/fallback directory if remote API is temporarily unreachable
       }
     };
     loadTeam();
     return () => {
       isMounted = false;
     };
-  }, [initialTeam]);
+  }, []);
 
   const filteredPublications = useMemo(() => {
     return publications.filter((pub) => {
@@ -933,18 +932,22 @@ export default function HomeClient({
                   </div>
 
                   {groups.director.length > 0 && (
-                    <div className="mb-6 flex justify-center">
-                      <div className="w-full max-w-xl space-y-5">
-                        {groups.director.map((m) => (
-                          <MemberCard
-                            key={m._id}
-                            member={m}
-                            size="lg"
-                            enableTilt={enableTilt}
-                            onSelect={setSelectedMember}
-                          />
-                        ))}
-                      </div>
+                    <div
+                      className={`mx-auto mb-6 grid gap-5 ${
+                        groups.director.length > 1
+                          ? "max-w-4xl md:grid-cols-2"
+                          : "max-w-xl"
+                      }`}
+                    >
+                      {groups.director.map((m) => (
+                        <MemberCard
+                          key={m._id}
+                          member={m}
+                          size="lg"
+                          enableTilt={enableTilt}
+                          onSelect={setSelectedMember}
+                        />
+                      ))}
                     </div>
                   )}
 
@@ -1039,19 +1042,24 @@ export default function HomeClient({
                     ]
                       .filter((g) => g.members.length > 0)
                       .map((group) => (
-                        <div key={group.label} className="space-y-3">
+                        <div
+                          key={group.label}
+                          className="flex h-full min-w-0 flex-col gap-3"
+                        >
                           <div className="text-xs font-medium text-inkMuted">
                             {group.label}
                           </div>
-                          {group.members.map((m) => (
-                            <MemberCard
-                              key={m._id}
-                              member={m}
-                              size="md"
-                              enableTilt={enableTilt}
-                              onSelect={setSelectedMember}
-                            />
-                          ))}
+                          <div className="grid flex-1 gap-4">
+                            {group.members.map((m) => (
+                              <MemberCard
+                                key={m._id}
+                                member={m}
+                                size="md"
+                                enableTilt={enableTilt}
+                                onSelect={setSelectedMember}
+                              />
+                            ))}
+                          </div>
                         </div>
                       ))}
                   </div>

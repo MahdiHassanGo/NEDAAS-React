@@ -1,5 +1,26 @@
 export type UserRole = "member" | "lead" | "advisor" | "director" | "admin";
 
+const ROLE_DISPLAY_LABELS: Record<UserRole, string> = {
+  director: "Lab Director",
+  advisor: "Senior Advisor",
+  lead: "Research Lead",
+  member: "Lab Member",
+  admin: "Coordinator",
+};
+
+/** Resolve a readable card/modal role label when custom designation is empty. */
+export function formatMemberRoleLabel(
+  designation?: string | null,
+  role?: string | null
+): string {
+  const custom = typeof designation === "string" ? designation.trim() : "";
+  if (custom) return custom;
+  if (role && role in ROLE_DISPLAY_LABELS) {
+    return ROLE_DISPLAY_LABELS[role as UserRole];
+  }
+  return "Researcher";
+}
+
 export const TEAM_GROUPS = [
   "director",
   "deputy_director",

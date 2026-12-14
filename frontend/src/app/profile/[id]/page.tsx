@@ -4,7 +4,7 @@ import type { ProfileDetailResponse } from "@/lib/api";
 import { getPublicProfileById } from "@/lib/teamDirectory";
 import { objectIdSchema } from "@/lib/validators";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,

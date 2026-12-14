@@ -2,7 +2,7 @@ import { FoundingMembersView } from "@/components/FoundingMembersView";
 import type { PublicProfileDto } from "@/lib/api";
 import { getPublicTeam } from "@/lib/teamDirectory";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function FoundingMembersPage() {
   let initialFounding: PublicProfileDto[] | null = null;

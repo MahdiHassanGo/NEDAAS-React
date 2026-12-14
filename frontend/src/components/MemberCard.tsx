@@ -12,7 +12,10 @@ import { ResearcherSocialLogos } from "@/components/SocialBrandIcons";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import type { PublicProfileDto } from "@/lib/api";
+import {
+  formatMemberRoleLabel,
+  type PublicProfileDto,
+} from "@/lib/teamDefaults";
 
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
 
@@ -76,13 +79,13 @@ export function MemberCard({
 }) {
   const isLg = size === "lg";
   const hasDbProfile = OBJECT_ID_RE.test(member._id);
-  const roleLabel = member.designation || member.role || "Researcher";
+  const roleLabel = formatMemberRoleLabel(member.designation, member.role);
 
   const handleOpen = onSelect ? () => onSelect(member) : undefined;
 
   return (
     <div
-      className={`h-full ${handleOpen ? "cursor-pointer" : ""}`}
+      className={`h-full min-w-0 ${handleOpen ? "cursor-pointer" : ""}`}
       role={handleOpen ? "button" : undefined}
       tabIndex={handleOpen ? 0 : undefined}
       onClick={handleOpen}
@@ -97,7 +100,7 @@ export function MemberCard({
           : undefined
       }
     >
-      <TiltFrame className="h-full" disabled={!enableTilt}>
+      <TiltFrame className="h-full min-w-0" disabled={!enableTilt}>
         <Card
           interactive
           className="group relative flex h-full flex-col items-center overflow-hidden p-5 text-center sm:p-6"
@@ -144,32 +147,34 @@ export function MemberCard({
             member.scholarLink ||
             member.linkedinUrl ||
             member.researchGateUrl) && (
-            <div className="mt-auto mt-4 flex w-full flex-wrap items-center justify-center gap-2 border-t border-hairline pt-3.5">
-              <ResearcherSocialLogos
-                links={{
-                  scholarLink: member.scholarLink,
-                  linkedinUrl: member.linkedinUrl,
-                  researchGateUrl: member.researchGateUrl,
-                }}
-                variant="icon"
-                stopPropagation
-              />
-              {handleOpen ? (
-                <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-inkSecondary transition-colors group-hover:bg-surfaceSubtle group-hover:text-midTeal dark:group-hover:text-accentTeal">
-                  <span>View Bio</span>
-                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                </span>
-              ) : (
-                hasDbProfile && (
-                  <Link
-                    href={`/profile/${member._id}`}
-                    className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-inkSecondary transition-colors hover:bg-surfaceSubtle hover:text-midTeal dark:hover:text-accentTeal"
-                  >
-                    <span>Profile</span>
+            <div className="mt-auto w-full pt-4">
+              <div className="flex w-full flex-wrap items-center justify-center gap-2 border-t border-hairline pt-3.5">
+                <ResearcherSocialLogos
+                  links={{
+                    scholarLink: member.scholarLink,
+                    linkedinUrl: member.linkedinUrl,
+                    researchGateUrl: member.researchGateUrl,
+                  }}
+                  variant="icon"
+                  stopPropagation
+                />
+                {handleOpen ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-inkSecondary transition-colors group-hover:bg-surfaceSubtle group-hover:text-midTeal dark:group-hover:text-accentTeal">
+                    <span>View Bio</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </Link>
-                )
-              )}
+                  </span>
+                ) : (
+                  hasDbProfile && (
+                    <Link
+                      href={`/profile/${member._id}`}
+                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-inkSecondary transition-colors hover:bg-surfaceSubtle hover:text-midTeal dark:hover:text-accentTeal"
+                    >
+                      <span>Profile</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    </Link>
+                  )
+                )}
+              </div>
             </div>
           )}
         </Card>

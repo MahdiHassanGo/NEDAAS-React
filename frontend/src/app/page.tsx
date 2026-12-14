@@ -3,7 +3,7 @@ import type { PublicationDto, TeamDirectoryResponse } from "@/lib/api";
 import { getApprovedPublications } from "@/lib/publicPublications";
 import { getPublicTeam } from "@/lib/teamDirectory";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   let initialPublications: PublicationDto[] | null = null;
