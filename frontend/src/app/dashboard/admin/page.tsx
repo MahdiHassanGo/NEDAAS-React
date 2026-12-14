@@ -6,6 +6,8 @@ import {
   BookUser,
   Calendar,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   FilePlus2,
   GraduationCap,
   RefreshCw,
@@ -87,7 +89,7 @@ const TEAM_GROUP_LABELS: Record<TeamGroup, string> = {
   pr: "Operations — Public Relations",
   it: "Operations — IT",
   member: "Lab Member",
-  none: "Hidden from Homepage",
+  none: "Auto (by Role)",
 };
 
 const EMPTY_USER_FORM = {
@@ -155,6 +157,13 @@ export default function AdminDashboardPage() {
   const [manualTeamGroup, setManualTeamGroup] = useState<TeamGroup>("none");
   const [manualScholarLink, setManualScholarLink] = useState("");
   const [syncingDefaults, setSyncingDefaults] = useState(false);
+  const [teamVisibilityFilter, setTeamVisibilityFilter] = useState<
+    "all" | "shown" | "hidden"
+  >("all");
+  const [teamSearchQuery, setTeamSearchQuery] = useState("");
+  const [togglingTeamUserId, setTogglingTeamUserId] = useState<string | null>(
+    null
+  );
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [editingUserForm, setEditingUserForm] = useState(EMPTY_USER_FORM);
@@ -424,6 +433,7 @@ export default function AdminDashboardPage() {
         role: manualRole,
         designation: manualDesignation.trim() || undefined,
         teamGroup: manualTeamGroup,
+        showOnHomepage: manualTeamGroup !== "none",
         scholarLink: manualScholarLink.trim() || undefined,
       });
       setUserActionMessage("User added/updated successfully");
@@ -592,7 +602,9 @@ export default function AdminDashboardPage() {
         role: editingUserForm.role,
         designation: editingUserForm.designation,
         teamGroup: editingUserForm.teamGroup,
-        displayOrder: Number(editingUserForm.displayOrder) || 100,
+        displayOrder: Number.isFinite(Number(editingUserForm.displayOrder))
+          ? Number(editingUserForm.displayOrder)
+          : 100,
         showOnHomepage: editingUserForm.showOnHomepage,
         isFoundingMember: editingUserForm.isFoundingMember,
         affiliation: editingUserForm.affiliation,
@@ -633,6 +645,62 @@ export default function AdminDashboardPage() {
       );
     } finally {
       setUserEditLoading(false);
+    }
+  };
+
+  const handleToggleMeetTeamVisibility = async (u: UserDto) => {
+    if (!firebaseUser || togglingTeamUserId) return;
+    const nextShow = u.showOnHomepage === false;
+    const needsGroupForAdmin =
+      nextShow && u.role === "admin" && (!u.teamGroup || u.teamGroup === "none");
+    const payload: Partial<{ showOnHomepage: boolean; teamGroup: TeamGroup }> =
+      needsGroupForAdmin
+        ? { showOnHomepage: true, teamGroup: "member" }
+        : { showOnHomepage: nextShow };
+
+    try {
+      setTogglingTeamUserId(u._id);
+      setUserActionMessage(null);
+      const idToken = await firebaseUser.getIdToken();
+      const updated = await updateUser(idToken, u._id, payload);
+      setUsers((prev) =>
+        prev.map((item) => (item._id === u._id ? { ...item, ...updated } : item))
+      );
+      setUserActionMessage(
+        `${u.displayName || u.email} will ${nextShow ? "now be shown" : "no longer appear"} on Meet the Team.`
+      );
+    } catch (err) {
+      setUserActionMessage(
+        "Failed to update Meet the Team visibility: " +
+          (err instanceof Error ? err.message : "")
+      );
+    } finally {
+      setTogglingTeamUserId(null);
+    }
+  };
+
+  const handleQuickTeamGroupChange = async (
+    u: UserDto,
+    nextGroup: TeamGroup
+  ) => {
+    if (!firebaseUser || togglingTeamUserId) return;
+    try {
+      setTogglingTeamUserId(u._id);
+      setUserActionMessage(null);
+      const idToken = await firebaseUser.getIdToken();
+      const updated = await updateUser(idToken, u._id, { teamGroup: nextGroup });
+      setUsers((prev) =>
+        prev.map((item) => (item._id === u._id ? { ...item, ...updated } : item))
+      );
+      setUserActionMessage(
+        `Updated section for "${u.displayName || u.email}" to ${TEAM_GROUP_LABELS[nextGroup] || nextGroup}.`
+      );
+    } catch (err) {
+      setUserActionMessage(
+        "Failed to update section: " + (err instanceof Error ? err.message : "")
+      );
+    } finally {
+      setTogglingTeamUserId(null);
     }
   };
 
@@ -1165,7 +1233,7 @@ export default function AdminDashboardPage() {
                     Meet the Team
                   </h1>
                   <p className="mt-1 text-sm text-inkSecondary">
-                    Add, edit, upload portraits, or remove anyone shown in the homepage Meet the Team directory. Changes also feed the central author picker across all publications.
+                    Select which profiles appear on the homepage Meet the Team directory, choose their section, or add and edit researcher details. Changes also feed the central author picker across publications.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1203,102 +1271,217 @@ export default function AdminDashboardPage() {
                 <div className="text-sm text-inkMuted">Loading team members...</div>
               )}
 
-              {!usersLoading && (
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {[...users]
-                    .filter((u) => u.teamGroup !== "none" || u.showOnHomepage !== false)
-                    .sort((a, b) => (a.displayOrder ?? 100) - (b.displayOrder ?? 100))
-                    .map((u) => {
-                      const isRootAdmin = u.email === ROOT_ADMIN_EMAIL;
-                      const groupKey: TeamGroup = u.teamGroup || "none";
-                      const label = u.displayName || u.email || "Unnamed Member";
-                      return (
-                        <Card key={u._id} className="flex flex-col gap-3 p-4">
-                          <div className="flex items-start gap-3">
-                            <Avatar
-                              src={u.photoUrl}
-                              name={label}
-                              size="sm"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex flex-wrap items-center gap-1.5">
+              {!usersLoading && (() => {
+                const shownCount = users.filter((u) => u.showOnHomepage !== false).length;
+                const hiddenCount = users.length - shownCount;
+                const query = teamSearchQuery.trim().toLowerCase();
+                const filteredTeamUsers = [...users]
+                  .filter((u) => {
+                    const isShown = u.showOnHomepage !== false;
+                    if (teamVisibilityFilter === "shown" && !isShown) return false;
+                    if (teamVisibilityFilter === "hidden" && isShown) return false;
+                    if (!query) return true;
+                    const groupLabel = TEAM_GROUP_LABELS[u.teamGroup || "none"] || "";
+                    return (
+                      (u.displayName || "").toLowerCase().includes(query) ||
+                      (u.email || "").toLowerCase().includes(query) ||
+                      (u.designation || "").toLowerCase().includes(query) ||
+                      groupLabel.toLowerCase().includes(query)
+                    );
+                  })
+                  .sort((a, b) => {
+                    const oa = typeof a.displayOrder === "number" ? a.displayOrder : 100;
+                    const ob = typeof b.displayOrder === "number" ? b.displayOrder : 100;
+                    if (oa !== ob) return oa - ob;
+                    return (a.displayName || a.email || "").localeCompare(
+                      b.displayName || b.email || ""
+                    );
+                  });
+
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-3">
+                      <div className="flex flex-wrap gap-2">
+                        {(
+                          [
+                            { id: "all", label: `All (${users.length})` },
+                            { id: "shown", label: `Shown (${shownCount})` },
+                            { id: "hidden", label: `Hidden (${hiddenCount})` },
+                          ] as const
+                        ).map((tab) => (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setTeamVisibilityFilter(tab.id)}
+                            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              teamVisibilityFilter === tab.id
+                                ? "border-midTeal bg-midTeal text-white"
+                                : "border-hairline bg-surfaceSubtle text-inkSecondary hover:text-ink"
+                            }`}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+                      <Input
+                        type="search"
+                        value={teamSearchQuery}
+                        onChange={(e) => setTeamSearchQuery(e.target.value)}
+                        placeholder="Filter by name, email, or section..."
+                        className="w-full sm:max-w-xs"
+                      />
+                    </div>
+
+                    {filteredTeamUsers.length === 0 ? (
+                      <Card className="p-6 text-center text-sm text-inkMuted">
+                        No profiles match your current filter.
+                      </Card>
+                    ) : (
+                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                        {filteredTeamUsers.map((u) => {
+                          const isRootAdmin = u.email === ROOT_ADMIN_EMAIL;
+                          const groupKey: TeamGroup = u.teamGroup || "none";
+                          const label = u.displayName || u.email || "Unnamed Member";
+                          const isShown = u.showOnHomepage !== false;
+                          const isBusy = togglingTeamUserId === u._id;
+                          return (
+                            <Card
+                              key={u._id}
+                              className={`flex flex-col gap-3 p-4 ${
+                                isShown ? "" : "opacity-80"
+                              }`}
+                            >
+                              <div className="flex items-start gap-3">
+                                <Avatar
+                                  src={u.photoUrl}
+                                  name={label}
+                                  size="sm"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Link
+                                      href={`/profile/${u._id}`}
+                                      className="truncate text-sm font-semibold text-ink hover:text-midTeal dark:hover:text-accentTeal"
+                                    >
+                                      {label}
+                                    </Link>
+                                    {u.isFoundingMember && (
+                                      <Badge tone="info">Founding</Badge>
+                                    )}
+                                  </div>
+                                  <div className="text-xs font-medium text-midTeal dark:text-accentTeal">
+                                    {u.designation || u.role || "member"}
+                                  </div>
+                                  <div className="truncate text-[11px] text-inkMuted">
+                                    {u.email}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={isShown}
+                                  disabled={isBusy}
+                                  onClick={() => handleToggleMeetTeamVisibility(u)}
+                                  className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                                    isShown
+                                      ? "border-midTeal/40 bg-midTeal/10 text-midTeal hover:bg-midTeal/15 dark:border-accentTeal/40 dark:bg-accentTeal/15 dark:text-accentTeal"
+                                      : "border-hairline bg-surfaceSubtle text-inkMuted hover:border-midTeal/35 hover:text-ink"
+                                  }`}
+                                >
+                                  {isShown ? (
+                                    <>
+                                      <Eye className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                                      <span>Shown on Meet the Team</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                                      <span>Hidden — Click to Show</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+
+                              <div>
+                                <Select
+                                  aria-label={`Homepage section for ${label}`}
+                                  value={groupKey}
+                                  disabled={isBusy}
+                                  onChange={(e) =>
+                                    handleQuickTeamGroupChange(
+                                      u,
+                                      e.target.value as TeamGroup
+                                    )
+                                  }
+                                  className="text-xs"
+                                >
+                                  {TEAM_GROUPS.map((group) => (
+                                    <option key={group} value={group}>
+                                      {TEAM_GROUP_LABELS[group]}
+                                    </option>
+                                  ))}
+                                </Select>
+                              </div>
+
+                              {u.affiliation && (
+                                <p className="line-clamp-2 text-xs text-inkMuted">
+                                  {u.affiliation}
+                                </p>
+                              )}
+
+                              {u.bio && (
+                                <p className="line-clamp-2 text-xs text-inkSecondary">
+                                  {u.bio}
+                                </p>
+                              )}
+
+                              <ResearcherSocialLogos
+                                links={{
+                                  scholarLink: u.scholarLink,
+                                  linkedinUrl: u.linkedinUrl,
+                                  researchGateUrl: u.researchGateUrl,
+                                }}
+                                variant="icon"
+                              />
+
+                              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
                                 <Link
                                   href={`/profile/${u._id}`}
-                                  className="truncate text-sm font-semibold text-ink hover:text-midTeal dark:hover:text-accentTeal"
+                                  className="text-xs font-medium text-midTeal hover:underline dark:text-accentTeal"
                                 >
-                                  {label}
+                                  View Profile →
                                 </Link>
+                                <div className="flex gap-1.5">
+                                  <Button
+                                    variant="secondary"
+                                    size="xs"
+                                    onClick={() => startEditUser(u)}
+                                  >
+                                    Edit
+                                  </Button>
+                                  {!isRootAdmin && (
+                                    <Button
+                                      variant="danger"
+                                      size="xs"
+                                      onClick={() => handleDeleteUser(u)}
+                                      title="Delete team member"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
-                              <div className="text-xs font-medium text-midTeal dark:text-accentTeal">
-                                {u.designation || u.role || "member"}
-                              </div>
-                              <div className="mt-1 flex flex-wrap gap-1.5">
-                                <Badge tone="neutral">
-                                  {TEAM_GROUP_LABELS[groupKey] || TEAM_GROUP_LABELS.none}
-                                </Badge>
-                                {u.isFoundingMember && (
-                                  <Badge tone="info">Founding</Badge>
-                                )}
-                                {u.showOnHomepage === false && (
-                                  <Badge tone="warning">Hidden</Badge>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          {u.affiliation && (
-                            <p className="line-clamp-2 text-xs text-inkMuted">
-                              {u.affiliation}
-                            </p>
-                          )}
-
-                          {u.bio && (
-                            <p className="line-clamp-2 text-xs text-inkSecondary">
-                              {u.bio}
-                            </p>
-                          )}
-
-                          <ResearcherSocialLogos
-                            links={{
-                              scholarLink: u.scholarLink,
-                              linkedinUrl: u.linkedinUrl,
-                              researchGateUrl: u.researchGateUrl,
-                            }}
-                            variant="icon"
-                          />
-
-                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-                            <Link
-                              href={`/profile/${u._id}`}
-                              className="text-xs font-medium text-midTeal hover:underline dark:text-accentTeal"
-                            >
-                              View Profile →
-                            </Link>
-                            <div className="flex gap-1.5">
-                              <Button
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => startEditUser(u)}
-                              >
-                                Edit
-                              </Button>
-                              {!isRootAdmin && (
-                                <Button
-                                  variant="danger"
-                                  size="xs"
-                                  onClick={() => handleDeleteUser(u)}
-                                  title="Delete team member"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </Card>
-                      );
-                    })}
-                </div>
-              )}
+                            </Card>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </section>
           )}
 
@@ -1387,11 +1570,22 @@ export default function AdminDashboardPage() {
                               >
                                 <td className="py-3 pr-4 text-xs text-inkSecondary md:text-sm">
                                   <div>{u.email}</div>
-                                  {u.teamGroup && u.teamGroup !== "none" && (
-                                    <Badge tone="neutral" className="mt-1">
-                                      {u.teamGroup}
+                                  <div className="mt-1 flex flex-wrap gap-1">
+                                    {u.teamGroup && u.teamGroup !== "none" && (
+                                      <Badge tone="neutral">{u.teamGroup}</Badge>
+                                    )}
+                                    <Badge
+                                      tone={
+                                        u.showOnHomepage === false
+                                          ? "warning"
+                                          : "teal"
+                                      }
+                                    >
+                                      {u.showOnHomepage === false
+                                        ? "Hidden on Team"
+                                        : "On Meet the Team"}
                                     </Badge>
-                                  )}
+                                  </div>
                                 </td>
                                 <td className="py-3 pr-4 text-xs md:text-sm">
                                   <div className="font-medium text-ink">

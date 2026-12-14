@@ -16,7 +16,7 @@ export default async function HomePage() {
         getPublicTeam(),
       ]);
       initialPublications = pubs;
-      if (team.totalProfiles > 0) {
+      if ((team.totalUsers ?? team.totalProfiles) > 0) {
         initialTeam = team;
       }
     } catch {

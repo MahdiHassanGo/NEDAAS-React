@@ -80,6 +80,7 @@ export interface TeamDirectoryResponse {
   groups: TeamGroupsDto;
   foundingMembers: PublicProfileDto[];
   totalProfiles: number;
+  totalUsers?: number;
   isFallback?: boolean;
 }
 
@@ -384,6 +385,7 @@ export function buildFallbackTeamDirectory(): TeamDirectoryResponse {
     groups,
     foundingMembers,
     totalProfiles: DEFAULT_TEAM_PROFILES.length,
+    totalUsers: DEFAULT_TEAM_PROFILES.length,
     isFallback: true,
   };
 }

@@ -403,7 +403,7 @@ export default function HomeClient({
       try {
         const res = await getPublicTeam();
         if (!isMounted) return;
-        if (res && res.totalProfiles > 0) {
+        if (res && res.groups && (res.totalUsers ?? res.totalProfiles) > 0) {
           setTeamData(res);
         }
       } catch {
@@ -1065,6 +1065,20 @@ export default function HomeClient({
                   </div>
                 </div>
               )}
+
+              {groups.director.length === 0 &&
+                groups.deputyDirectors.length === 0 &&
+                groups.advisors.length === 0 &&
+                groups.leads.length === 0 &&
+                groups.associates.length === 0 &&
+                groups.members.length === 0 &&
+                groups.hrm.length === 0 &&
+                groups.designer.length === 0 &&
+                groups.it.length === 0 && (
+                  <p className="py-6 text-center text-sm text-inkMuted">
+                    No team profiles are currently selected for homepage display.
+                  </p>
+                )}
 
               <div className="mt-14 flex justify-center">
                 <LinkButton href="/founding-members" variant="secondary" size="lg" pill>

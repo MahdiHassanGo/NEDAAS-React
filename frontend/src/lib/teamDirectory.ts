@@ -367,7 +367,8 @@ export async function getPublicTeam(): Promise<TeamDirectoryResponse> {
   return {
     groups,
     foundingMembers,
-    totalProfiles: users.filter((u) => u.showOnHomepage !== false).length,
+    totalProfiles: Object.values(groups).reduce((sum, list) => sum + list.length, 0),
+    totalUsers: users.length,
   };
 }
 
