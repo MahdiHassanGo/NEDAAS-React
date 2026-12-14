@@ -13,7 +13,7 @@ export type {
   TeamGroupsDto,
 } from "./teamDefaults";
 
-const DEFAULT_API_BASE = "https://nedaas-backend.vercel.app";
+const DEFAULT_API_BASE = "https://nedaas-backend-five.vercel.app";
 
 export function resolveApiUrl(
   path: string,

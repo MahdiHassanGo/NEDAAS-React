@@ -11,5 +11,5 @@ This workspace holds two independent Git repositories:
 2. **Backend (`NEDAAS-backend`)**
    - Working path: `backend/` (has its own `.git` directory)
    - Git remote (`origin`): `https://github.com/MahdiHassanGo/NEDAAS-backend` (`main`)
-   - Live API: `https://nedaas-backend.vercel.app`
+   - Live API: `https://nedaas-backend-five.vercel.app`
    - Always commit and push backend changes from inside `backend/` to `https://github.com/MahdiHassanGo/NEDAAS-backend`.

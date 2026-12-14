@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
-const DEFAULT_API_BASE = "https://nedaas-backend.vercel.app";
+const DEFAULT_API_BASE = "https://nedaas-backend-five.vercel.app";
 const configuredApiBase = (
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   process.env.VITE_API_BASE_URL ||

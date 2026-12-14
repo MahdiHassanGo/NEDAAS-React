@@ -5,7 +5,7 @@ Web application for the **NEDAAS Research Lab** (**Neural Engineering, Data Anal
 - **Live Website**: [https://www.nedaas.org](https://www.nedaas.org)
 - **Frontend Repository**: [https://github.com/MahdiHassanGo/NEDAAS-React](https://github.com/MahdiHassanGo/NEDAAS-React)
 - **Backend Repository**: [https://github.com/MahdiHassanGo/NEDAAS-backend](https://github.com/MahdiHassanGo/NEDAAS-backend)
-- **Backend API Base URL**: [https://nedaas-backend.vercel.app](https://nedaas-backend.vercel.app)
+- **Backend API Base URL**: [https://nedaas-backend-five.vercel.app](https://nedaas-backend-five.vercel.app)
 
 ---
 
@@ -42,7 +42,7 @@ NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project-id
 NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your-sender-id
 NEXT_PUBLIC_FIREBASE_APP_ID=your-app-id
-NEXT_PUBLIC_API_BASE_URL=https://nedaas-backend.vercel.app
+NEXT_PUBLIC_API_BASE_URL=https://nedaas-backend-five.vercel.app
 ```
 
 Run checks and development server:
@@ -79,4 +79,4 @@ NEDAAS-React/
 ## Deployment & Repository Split
 
 - **Frontend (`NEDAAS-React`)** deploys directly to **Vercel** (`Root Directory: frontend`, Framework: `Next.js`) whenever pushed to `https://github.com/MahdiHassanGo/NEDAAS-React` (`main`).
-- **Backend (`NEDAAS-backend`)** is maintained separately at `https://github.com/MahdiHassanGo/NEDAAS-backend` (`backend/` locally, ignored by `NEDAAS-React`) and deployed at `https://nedaas-backend.vercel.app`.
+- **Backend (`NEDAAS-backend`)** is maintained separately at `https://github.com/MahdiHassanGo/NEDAAS-backend` (`backend/` locally, ignored by `NEDAAS-React`) and deployed at `https://nedaas-backend-five.vercel.app`.
