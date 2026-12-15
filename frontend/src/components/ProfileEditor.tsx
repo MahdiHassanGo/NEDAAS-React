@@ -307,7 +307,7 @@ export function ProfileEditor() {
                     <span>Upload Photo</span>
                     <input
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                       onChange={handlePhotoUpload}
                       className="hidden"
                     />

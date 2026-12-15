@@ -1,4 +1,11 @@
-const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+const ALLOWED_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
 const MAX_INPUT_BYTES = 10 * 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 230_000;
 
@@ -6,8 +13,9 @@ export async function resizePhotoFileToDataUrl(
   file: File,
   maxDim = 360
 ): Promise<string> {
-  if (!ALLOWED_TYPES.has(file.type.toLowerCase())) {
-    throw new Error("Please select a PNG, JPG, or WebP image file.");
+  const mime = file.type.toLowerCase();
+  if (mime === "image/svg+xml" || (mime && !ALLOWED_TYPES.has(mime) && !mime.startsWith("image/"))) {
+    throw new Error("Please select a PNG, JPG, WebP, GIF, or AVIF image file.");
   }
   if (file.size > MAX_INPUT_BYTES) {
     throw new Error("Image file is too large (max 10 MB).");

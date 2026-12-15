@@ -124,6 +124,10 @@ test("normalizeScholarUrl, normalizeOrcidUrl, and safePhotoUrl protect against X
   });
   assert.equal(normalizeOrcidUrl("not-an-orcid").valid, false);
   assert.equal(safePhotoUrl("/Images/Leader.png"), "/Images/Leader.png");
+  assert.equal(safePhotoUrl("/Images/senior 1.jpeg"), "/Images/senior 1.jpeg");
+  assert.equal(safePhotoUrl("Images/Asif.png"), "/Images/Asif.png");
+  const longUrl = `https://media.licdn.com/dms/image/${"a".repeat(700)}`;
+  assert.equal(safePhotoUrl(longUrl), longUrl);
   assert.equal(safePhotoUrl("/Images/../secret.png"), null);
   assert.equal(safePhotoUrl("javascript:alert(1)"), null);
   assert.equal(safePhotoUrl("data:image/jpeg;base64,/9j/4AAQ"), "data:image/jpeg;base64,/9j/4AAQ");

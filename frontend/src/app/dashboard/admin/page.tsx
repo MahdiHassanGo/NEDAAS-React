@@ -74,7 +74,7 @@ import {
 } from "@/lib/api";
 import { resizePhotoFileToDataUrl } from "@/lib/photoUpload";
 import { TEAM_GROUPS } from "@/lib/teamDefaults";
-import { safeUrl } from "@/lib/safeUrl";
+import { safePhotoUrl, safeUrl } from "@/lib/safeUrl";
 
 const ROLES: UserRole[] = ["member", "lead", "advisor", "director", "admin"];
 const ROOT_ADMIN_EMAIL = "mahdiasif78@gmail.com";
@@ -597,6 +597,14 @@ export default function AdminDashboardPage() {
       setUserActionMessage(null);
       const idToken = await firebaseUser.getIdToken();
 
+      const trimmedPhoto = editingUserForm.photoUrl.trim();
+      const normalizedPhoto = trimmedPhoto ? safePhotoUrl(trimmedPhoto) : "";
+      if (trimmedPhoto && !normalizedPhoto) {
+        throw new Error(
+          "Photo must be an uploaded image, /Images/... path, or http(s) URL"
+        );
+      }
+
       const payload = {
         displayName: editingUserForm.displayName.trim(),
         email: editingUserForm.email.trim() || undefined,
@@ -611,7 +619,7 @@ export default function AdminDashboardPage() {
         affiliation: editingUserForm.affiliation,
         bio: editingUserForm.bio,
         researchInterests: editingUserForm.researchInterests,
-        photoUrl: editingUserForm.photoUrl,
+        photoUrl: normalizedPhoto || "",
         scholarLink: editingUserForm.scholarLink,
         linkedinUrl: editingUserForm.linkedinUrl,
         researchGateUrl: editingUserForm.researchGateUrl,
@@ -2721,7 +2729,7 @@ export default function AdminDashboardPage() {
                             <span>Upload Photo</span>
                             <input
                               type="file"
-                              accept="image/png,image/jpeg,image/webp"
+                              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                               onChange={async (e) => {
                                 const file = e.target.files?.[0];
                                 if (!file) return;
@@ -2767,6 +2775,12 @@ export default function AdminDashboardPage() {
                             }))
                           }
                         />
+                        {authorForm.photoUrl.trim() &&
+                          !safePhotoUrl(authorForm.photoUrl) && (
+                            <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                              Enter a valid https://... image URL, /Images/... path, or upload an image file.
+                            </p>
+                          )}
                       </div>
                     </div>
 
@@ -3742,7 +3756,7 @@ export default function AdminDashboardPage() {
                         <span>Upload Portrait Image</span>
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp"
+                          accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
                           onChange={handleUserModalPhotoUpload}
                           className="hidden"
                         />
@@ -3765,6 +3779,12 @@ export default function AdminDashboardPage() {
                         handleEditUserChange("photoUrl", e.target.value)
                       }
                     />
+                    {editingUserForm.photoUrl.trim() &&
+                      !safePhotoUrl(editingUserForm.photoUrl) && (
+                        <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                          Enter a valid https://... image URL, /Images/... path, or upload an image file.
+                        </p>
+                      )}
                   </div>
                 </div>
 
