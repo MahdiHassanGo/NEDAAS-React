@@ -69,7 +69,7 @@ export async function POST(req: Request) {
         designation: designation || "Lab Member",
         affiliation: affiliation || "",
         teamGroup: "member",
-        showOnHomepage: true,
+        showOnHomepage: false,
         lead: auth.user._id,
         role: "member",
       });

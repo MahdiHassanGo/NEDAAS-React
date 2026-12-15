@@ -102,7 +102,7 @@ const EMPTY_USER_FORM = {
   designation: "",
   teamGroup: "none" as TeamGroup,
   displayOrder: 100,
-  showOnHomepage: true,
+  showOnHomepage: false,
   isFoundingMember: false,
   affiliation: "",
   bio: "",
@@ -433,10 +433,11 @@ export default function AdminDashboardPage() {
         role: manualRole,
         designation: manualDesignation.trim() || undefined,
         teamGroup: manualTeamGroup,
-        showOnHomepage: manualTeamGroup !== "none",
         scholarLink: manualScholarLink.trim() || undefined,
       });
-      setUserActionMessage("User added/updated successfully");
+      setUserActionMessage(
+        "User saved. New profiles stay hidden on Meet the Team until you click Show."
+      );
       setManualEmail("");
       setManualName("");
       setManualRole("member");
@@ -520,7 +521,7 @@ export default function AdminDashboardPage() {
             : defaultGroup === "lead"
               ? "lead"
               : "member",
-      showOnHomepage: defaultGroup !== "none",
+      showOnHomepage: false,
     });
     setUserModalError(null);
     setUserActionMessage(null);

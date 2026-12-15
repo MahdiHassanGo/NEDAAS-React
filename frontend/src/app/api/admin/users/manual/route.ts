@@ -112,9 +112,7 @@ export async function POST(req: Request) {
         designation: d.designation || "",
         teamGroup: d.teamGroup || "none",
         displayOrder: d.displayOrder ?? 100,
-        showOnHomepage:
-          d.showOnHomepage ??
-          Boolean(d.teamGroup && d.teamGroup !== "none" && finalRole !== "admin"),
+        showOnHomepage: d.showOnHomepage ?? false,
         isFoundingMember: d.isFoundingMember ?? false,
         affiliation: d.affiliation || "",
         bio: d.bio || "",

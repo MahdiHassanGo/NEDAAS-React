@@ -42,7 +42,7 @@ const userSchema = new Schema<IUser>(
     designation: { type: String, trim: true, default: "" },
     teamGroup: { type: String, enum: TEAM_GROUPS, default: "none" },
     displayOrder: { type: Number, default: 100 },
-    showOnHomepage: { type: Boolean, default: true },
+    showOnHomepage: { type: Boolean, default: false },
     isFoundingMember: { type: Boolean, default: false },
     affiliation: { type: String, trim: true, default: "" },
     bio: { type: String, trim: true, default: "" },
